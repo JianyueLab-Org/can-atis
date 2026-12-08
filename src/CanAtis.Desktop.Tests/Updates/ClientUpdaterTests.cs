@@ -86,10 +86,6 @@ public class ClientUpdaterTests
         public string VoiceListUrl => string.Empty;
         public string TextToSpeechUrl => string.Empty;
         public string DigitalAtisApiUrl => string.Empty;
-        public string FsdHost => string.Empty;
-        public int FsdPort => 6809;
-        public string AudioHost => string.Empty;
-        public int AudioPort => 64738;
         public Task Initialize() => Task.CompletedTask;
     }
 }

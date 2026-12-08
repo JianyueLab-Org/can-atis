@@ -77,6 +77,18 @@ public class AppConfig : IAppConfig
     public bool AutoFetchDatis { get; set; }
 
     /// <inheritdoc />
+    public string FsdHost { get; set; } = ServerDirectory.DefaultFsdHost;
+
+    /// <inheritdoc />
+    public int FsdPort { get; set; } = ServerDirectory.DefaultFsdPort;
+
+    /// <inheritdoc />
+    public string AudioHost { get; set; } = ServerDirectory.DefaultAudioHost;
+
+    /// <inheritdoc />
+    public int AudioPort { get; set; } = ServerDirectory.DefaultAudioPort;
+
+    /// <inheritdoc />
     [JsonIgnore]
     public string PasswordDecrypted
     {
@@ -121,6 +133,10 @@ public class AppConfig : IAppConfig
             PlaybackDevice = config.PlaybackDevice;
             AutoFetchDatis = config.AutoFetchDatis;
             AutoFetchAtisLetter = config.AutoFetchAtisLetter || AutoFetchDatis;
+            FsdHost = ServerDirectory.IsValidHost(config.FsdHost) ? config.FsdHost.Trim() : ServerDirectory.DefaultFsdHost;
+            FsdPort = config.FsdPort is >= 1 and <= 65535 ? config.FsdPort : ServerDirectory.DefaultFsdPort;
+            AudioHost = ServerDirectory.IsValidHost(config.AudioHost) ? config.AudioHost.Trim() : ServerDirectory.DefaultAudioHost;
+            AudioPort = config.AudioPort is >= 1 and <= 65535 ? config.AudioPort : ServerDirectory.DefaultAudioPort;
         }
 
         SaveConfig();
