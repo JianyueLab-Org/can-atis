@@ -53,8 +53,13 @@ Voices:    https://tts.ceruleanavi.net/speech/voices
 
 Each synthesis request carries the CAN ID and network password from **User Settings**;
 the service verifies them with the CAN auth API before synthesizing. The response is
-raw mono 48 kHz signed 16-bit little-endian PCM. The service accepts English ASCII text
-only, so Chinese voice ATIS content needs a WAV voice pack or a recording.
+raw mono 48 kHz signed 16-bit little-endian PCM. The CAN TTS service accepts English
+ASCII text only.
+
+On Windows, local Windows SAPI voices also appear in the voice list (prefixed with
+`Windows: `). Selecting a `Windows: ` voice synthesizes audio offline with the local
+Windows TTS engine without requiring CAN credentials, and supports any language
+installed in Windows Speech (including Chinese).
 
 `CAN_TTS_URL` and `CAN_TTS_VOICES_URL` override the endpoints, for example
 `http://127.0.0.1:8080/speech/synthesize` for a local can-tts instance.

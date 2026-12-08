@@ -28,6 +28,10 @@ public class VoiceServerConnection : IVoiceServerConnection
 {
     private const string ClientName = "Cerulean Aviation Network ATIS";
     private const string VoiceServerUrl = "https://audio.ceruleanavi.net";
+
+    // shortcut: pinned in client env until JianyueLab-Org/can-audio updates PINNED_FINGERPRINTS, remove once worker ships the new cert.
+    private const string DefaultMumbleFingerprints =
+        "f2596f83ff3c187300ca63c068ae99186998dd7923013f02bad1616c92ca6ef7";
     private static readonly TimeSpan s_tokenRefreshInterval = TimeSpan.FromMinutes(55);
     private static readonly TimeSpan s_heartbeatInterval = TimeSpan.FromSeconds(30);
 
@@ -116,6 +120,8 @@ public class VoiceServerConnection : IVoiceServerConnection
         psi.ArgumentList.Add(_appConfig.AudioPort.ToString(CultureInfo.InvariantCulture));
         psi.ArgumentList.Add("--cid"); psi.ArgumentList.Add(cid);
         psi.Environment["CAN_VOICE_PASSWORD"] = password;
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CAN_MUMBLE_FINGERPRINTS")))
+            psi.Environment["CAN_MUMBLE_FINGERPRINTS"] = DefaultMumbleFingerprints;
         psi.ArgumentList.Add("--callsign"); psi.ArgumentList.Add(callsign);
 
         // Hz (127800000); the worker also accepts MHz and maps either to FREQ_127800.
