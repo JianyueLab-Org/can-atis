@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -125,6 +126,36 @@ public class TextToSpeechServiceTests
 
         Assert.True(service.TryResolveWindowsVoice("Windows: Microsoft Zira Desktop", out var namedVoice));
         Assert.Equal("Microsoft Zira Desktop", namedVoice);
+    }
+
+    [Fact]
+    public void WindowsSapi_FormatConstantIs48kHz16BitMono()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        dynamic stream = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpFileStream", true)!)!;
+        try
+        {
+            stream.Format.Type = TextToSpeechService.Saft48kHz16BitMono;
+            dynamic waveFormat = stream.Format.GetWaveFormatEx();
+            try
+            {
+                Assert.Equal(1, (int)waveFormat.Channels);
+                Assert.Equal(48000, (int)waveFormat.SamplesPerSec);
+                Assert.Equal(16, (int)waveFormat.BitsPerSample);
+            }
+            finally
+            {
+                if (Marshal.IsComObject(waveFormat))
+                    Marshal.ReleaseComObject(waveFormat);
+            }
+        }
+        finally
+        {
+            if (Marshal.IsComObject(stream))
+                Marshal.ReleaseComObject(stream);
+        }
     }
 
     [Fact]

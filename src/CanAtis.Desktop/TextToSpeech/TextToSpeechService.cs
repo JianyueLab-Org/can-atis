@@ -48,6 +48,9 @@ public class TextToSpeechService : ITextToSpeechService
     /// <summary>Display name for the system default Windows SAPI voice.</summary>
     public const string WindowsDefaultVoiceName = "Windows: Default";
 
+    /// <summary>SAPI <c>SpeechAudioFormatType.SAFT48kHz16BitMono</c> format identifier.</summary>
+    public const int Saft48kHz16BitMono = 38;
+
     private const string DefaultVoiceId = "huge-harry";
     private const int MinSpeechRate = 120;
     private const int MaxSpeechRate = 240;
@@ -429,7 +432,7 @@ public class TextToSpeechService : ITextToSpeechService
             var streamOpen = false;
             try
             {
-                stream.Format.Type = 33; // SAFT48kHz16BitMono
+                stream.Format.Type = Saft48kHz16BitMono;
                 stream.Open(outputPath, 3, false); // SSFMCreateForWrite
                 streamOpen = true;
 
