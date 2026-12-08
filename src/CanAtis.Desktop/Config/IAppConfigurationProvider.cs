@@ -46,10 +46,6 @@ public interface IAppConfigurationProvider
     /// Gets the URL of the D-ATIS API.
     /// </summary>
     public string DigitalAtisApiUrl { get; }
-    public string FsdHost { get; }
-    public int FsdPort { get; }
-    public string AudioHost { get; }
-    public int AudioPort { get; }
 
     /// <summary>
     /// Provides configuration settings and URLs for the application.

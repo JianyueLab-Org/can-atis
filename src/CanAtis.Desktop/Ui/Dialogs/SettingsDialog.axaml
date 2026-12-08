@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 		xmlns:common="using:CanAtis.Ui.Common"
 		xmlns:vm="using:CanAtis.Ui.ViewModels"
+		xmlns:config="using:CanAtis.Config"
 		xmlns:behaviors="using:CanAtis.Ui.Behaviors"
 		mc:Ignorable="d"
 		x:Class="CanAtis.Ui.Dialogs.SettingsDialog"
@@ -41,6 +42,19 @@
 					<TextBox Name="VatsimPassword" PasswordChar="•" Text="{Binding Password, DataType=vm:SettingsDialogViewModel}" Theme="{StaticResource DarkTextBox}"/>
 				</StackPanel>
                 <TextBlock Text="使用 CAN 账号登录，飞行员和其他成员均可使用。" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Muted}" Margin="0,6" />
+                <TextBlock Classes="section" Text="服务器" Margin="0,12,0,6" />
+				<StackPanel>
+                    <TextBlock Text="FSD 服务器:"/>
+					<ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding FsdServers, DataType=vm:SettingsDialogViewModel}" SelectedItem="{Binding SelectedFsdServer, DataType=vm:SettingsDialogViewModel}" DisplayMemberBinding="{Binding Label, DataType=config:ServerEntry}" />
+				</StackPanel>
+				<StackPanel>
+                    <TextBlock Text="语音服务器:"/>
+					<ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding AudioServers, DataType=vm:SettingsDialogViewModel}" SelectedItem="{Binding SelectedAudioServer, DataType=vm:SettingsDialogViewModel}" DisplayMemberBinding="{Binding Label, DataType=config:ServerEntry}" />
+				</StackPanel>
+				<Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+					<Button Theme="{StaticResource Dark}" Content="刷新列表" Command="{Binding RefreshServersCommand, DataType=vm:SettingsDialogViewModel}" />
+					<TextBlock Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Muted}" Text="{Binding ServerStatus, DataType=vm:SettingsDialogViewModel}" />
+				</Grid>
 				<StackPanel>
                     <TextBlock Classes="section" Text="常规" Margin="0,12,0,6" />
                     <CheckBox Theme="{StaticResource CheckBox}" Content="静音自己的通播更新提示" IsChecked="{Binding MuteOwnAtisUpdateSound, DataType=vm:SettingsDialogViewModel}" />

@@ -51,7 +51,7 @@ jobs:
       number: ${{ steps.next.outputs.number }}   # 3.0.7
       tag: ${{ steps.next.outputs.tag }}         # v3.0.7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0        # 要看到全部标签
       - id: next
@@ -79,8 +79,8 @@ jobs:
     # atis-worker 测试，再打包）。
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - name: .NET 单元测试
@@ -91,16 +91,16 @@ jobs:
     needs: version
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: 拉 can-audio 最新的语音发送进程
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: JianyueLab-Org/can-audio
           ref: ${{ env.CAN_AUDIO_REF }}
           path: build/can-audio
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'   # can-audio 的依赖钉在 3.12
           cache: pip
@@ -114,7 +114,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r build/can-audio/requirements-build.txt
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -134,7 +134,7 @@ jobs:
           }
           Write-Output "atis-for-can.exe $product，can-audio $(Get-Content release/can-atis-single-file/can-audio-commit.txt)"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: atis-for-can
           path: |
@@ -148,11 +148,11 @@ jobs:
     needs: [version, test, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: atis-for-can
           path: packages
@@ -188,7 +188,7 @@ jobs:
           git push origin "${{ needs.version.outputs.tag }}"
 
       - name: 建 Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           name: ATIS for CAN ${{ needs.version.outputs.tag }}

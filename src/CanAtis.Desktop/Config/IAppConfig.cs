@@ -119,6 +119,26 @@ public interface IAppConfig
     public bool AutoFetchDatis { get; set; }
 
     /// <summary>
+    /// Gets or sets the FSD server host.
+    /// </summary>
+    public string FsdHost { get; set; }
+
+    /// <summary>
+    /// Gets or sets the FSD server port.
+    /// </summary>
+    public int FsdPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Mumble voice server host.
+    /// </summary>
+    public string AudioHost { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Mumble voice server port.
+    /// </summary>
+    public int AudioPort { get; set; }
+
+    /// <summary>
     /// Loads the configuration settings for the application.
     /// </summary>
     public void LoadConfig();

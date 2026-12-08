@@ -200,11 +200,10 @@ public class NetworkConnection : INetworkConnection, IDisposable
         _loginConfirmed = false;
         _latencyMs = null;
         _lastPong = 0;
-        Log.Information("FSD connecting: {Callsign} {Host}:{Port}", Callsign,
-            serverAddress ?? _appConfigurationProvider.FsdHost, _appConfigurationProvider.FsdPort);
+        var host = serverAddress ?? _appConfig.FsdHost;
+        Log.Information("FSD connecting: {Callsign} {Host}:{Port}", Callsign, host, _appConfig.FsdPort);
 
-        _fsdSession.Connect(serverAddress ?? _appConfigurationProvider.FsdHost,
-            _appConfigurationProvider.FsdPort);
+        _fsdSession.Connect(host, _appConfig.FsdPort);
         _previousMetar = "";
 
         ArgumentNullException.ThrowIfNull(_atisStation.Identifier);
@@ -225,7 +224,7 @@ public class NetworkConnection : INetworkConnection, IDisposable
         _euroscopeSubscribers.Clear();
 
         // The login is sent once the new server identifies itself, see OnServerIdentificationReceived.
-        _fsdSession.ChangeServer(serverAddress, 6809);
+        _fsdSession.ChangeServer(serverAddress, _appConfig.FsdPort);
     }
 
     /// <inheritdoc />

@@ -4,7 +4,10 @@
 // </copyright>
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reactive;
+using System.Threading.Tasks;
 using ReactiveUI;
 using Can.Network;
 using CanAtis.Config;
@@ -27,6 +30,11 @@ public class SettingsDialogViewModel : ReactiveViewModelBase, IDisposable
     private bool _autoFetchAtisLetter;
     private bool _autoFetchDatis;
     private bool _stationListOnTop;
+    private IReadOnlyList<ServerEntry> _fsdServers = [];
+    private IReadOnlyList<ServerEntry> _audioServers = [];
+    private ServerEntry? _selectedFsdServer;
+    private ServerEntry? _selectedAudioServer;
+    private string _serverStatus = "正在获取服务器列表……";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SettingsDialogViewModel"/> class.
@@ -45,7 +53,61 @@ public class SettingsDialogViewModel : ReactiveViewModelBase, IDisposable
         AutoFetchDatis = _appConfig.AutoFetchDatis;
         StationListOnTop = _appConfig.StationListOnTop;
 
+        SetServerChoices(null, _appConfig.FsdHost, _appConfig.FsdPort, _appConfig.AudioHost, _appConfig.AudioPort);
+
         SaveSettingsCommand = ReactiveCommand.Create<ICloseable>(SaveSettings);
+        RefreshServersCommand = ReactiveCommand.CreateFromTask(RefreshServersAsync);
+        RefreshServersCommand.Execute().Subscribe(_ => { }, _ => { });
+    }
+
+    /// <summary>
+    /// Gets the command that reloads the CAN server directory.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> RefreshServersCommand { get; }
+
+    /// <summary>
+    /// Gets the FSD servers the user can pick from.
+    /// </summary>
+    public IReadOnlyList<ServerEntry> FsdServers
+    {
+        get => _fsdServers;
+        private set => this.RaiseAndSetIfChanged(ref _fsdServers, value);
+    }
+
+    /// <summary>
+    /// Gets the voice servers the user can pick from.
+    /// </summary>
+    public IReadOnlyList<ServerEntry> AudioServers
+    {
+        get => _audioServers;
+        private set => this.RaiseAndSetIfChanged(ref _audioServers, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the selected FSD server.
+    /// </summary>
+    public ServerEntry? SelectedFsdServer
+    {
+        get => _selectedFsdServer;
+        set => this.RaiseAndSetIfChanged(ref _selectedFsdServer, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the selected voice server.
+    /// </summary>
+    public ServerEntry? SelectedAudioServer
+    {
+        get => _selectedAudioServer;
+        set => this.RaiseAndSetIfChanged(ref _selectedAudioServer, value);
+    }
+
+    /// <summary>
+    /// Gets the server directory status line.
+    /// </summary>
+    public string ServerStatus
+    {
+        get => _serverStatus;
+        private set => this.RaiseAndSetIfChanged(ref _serverStatus, value);
     }
 
     /// <summary>
@@ -137,6 +199,7 @@ public class SettingsDialogViewModel : ReactiveViewModelBase, IDisposable
     public void Dispose()
     {
         SaveSettingsCommand.Dispose();
+        RefreshServersCommand.Dispose();
 
         GC.SuppressFinalize(this);
     }
@@ -151,6 +214,17 @@ public class SettingsDialogViewModel : ReactiveViewModelBase, IDisposable
         _appConfig.AutoFetchAtisLetter = AutoFetchAtisLetter;
         _appConfig.AutoFetchDatis = AutoFetchDatis;
         _appConfig.StationListOnTop = StationListOnTop;
+        if (SelectedFsdServer is { } fsd)
+        {
+            _appConfig.FsdHost = fsd.Host;
+            _appConfig.FsdPort = fsd.Port;
+        }
+
+        if (SelectedAudioServer is { } audio)
+        {
+            _appConfig.AudioHost = audio.Host;
+            _appConfig.AudioPort = audio.Port;
+        }
 
         _appConfig.NetworkRating = NetworkRating.Obs;
 
@@ -159,5 +233,41 @@ public class SettingsDialogViewModel : ReactiveViewModelBase, IDisposable
         EventBus.Instance.Publish(new GeneralSettingsUpdated());
 
         window.Close();
+    }
+
+    private static IReadOnlyList<ServerEntry> Choices(IReadOnlyList<ServerEntry>? rows, string host, int port,
+        string defaultHost, int defaultPort)
+    {
+        var choices = rows?.ToList() ?? [];
+        if (choices.Count == 0)
+            choices.Add(new ServerEntry("CAN 默认服务器", defaultHost, defaultPort, ""));
+        if (!choices.Any(s => s.Host == host && s.Port == port))
+            choices.Add(new ServerEntry("当前配置", host, port, ""));
+        return choices;
+    }
+
+    private async Task RefreshServersAsync()
+    {
+        ServerStatus = "正在获取服务器列表……";
+        var list = await ServerDirectory.FetchAsync();
+
+        // Keep whatever the user has picked in the dialog so far, not what was saved.
+        var fsd = SelectedFsdServer;
+        var audio = SelectedAudioServer;
+        SetServerChoices(list, fsd?.Host ?? _appConfig.FsdHost, fsd?.Port ?? _appConfig.FsdPort,
+            audio?.Host ?? _appConfig.AudioHost, audio?.Port ?? _appConfig.AudioPort);
+        ServerStatus = list is null
+            ? "服务器列表获取失败，保留当前服务器，可稍后重试。"
+            : "请选择 FSD 和语音服务器，下次连接时生效。";
+    }
+
+    private void SetServerChoices(ServerList? list, string fsdHost, int fsdPort, string audioHost, int audioPort)
+    {
+        FsdServers = Choices(list?.Fsd, fsdHost, fsdPort, ServerDirectory.DefaultFsdHost,
+            ServerDirectory.DefaultFsdPort);
+        AudioServers = Choices(list?.Audio, audioHost, audioPort, ServerDirectory.DefaultAudioHost,
+            ServerDirectory.DefaultAudioPort);
+        SelectedFsdServer = FsdServers.FirstOrDefault(s => s.Host == fsdHost && s.Port == fsdPort);
+        SelectedAudioServer = AudioServers.FirstOrDefault(s => s.Host == audioHost && s.Port == audioPort);
     }
 }

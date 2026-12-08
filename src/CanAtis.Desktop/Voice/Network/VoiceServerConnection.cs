@@ -111,8 +111,9 @@ public class VoiceServerConnection : IVoiceServerConnection
         };
         if (isScript)
             psi.ArgumentList.Add(worker);
-        psi.ArgumentList.Add("--host"); psi.ArgumentList.Add("audio.ceruleanavi.net");
-        psi.ArgumentList.Add("--port"); psi.ArgumentList.Add("64738");
+        psi.ArgumentList.Add("--host"); psi.ArgumentList.Add(_appConfig.AudioHost);
+        psi.ArgumentList.Add("--port");
+        psi.ArgumentList.Add(_appConfig.AudioPort.ToString(CultureInfo.InvariantCulture));
         psi.ArgumentList.Add("--cid"); psi.ArgumentList.Add(cid);
         psi.Environment["CAN_VOICE_PASSWORD"] = password;
         psi.ArgumentList.Add("--callsign"); psi.ArgumentList.Add(callsign);

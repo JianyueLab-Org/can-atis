@@ -18,10 +18,6 @@ namespace CanAtis.Config;
 /// <inheritdoc />
 public class AppConfigurationProvider : IAppConfigurationProvider
 {
-    private const string CanFsdHost = "fsd.ceruleanavi.net";
-    private const int CanFsdPort = 6809;
-    private const string CanAudioHost = "audio.ceruleanavi.net";
-    private const int CanAudioPort = 64738;
     private const string CanDatafeedUrl = "https://data.ceruleanavi.net/v1/data.json";
     private readonly IDownloader _downloader;
     private readonly List<string> _metarUrls;
@@ -60,16 +56,10 @@ public class AppConfigurationProvider : IAppConfigurationProvider
     /// <inheritdoc />
     public string DigitalAtisApiUrl => "https://ceruleanavi.net/api/v1/atis";
 
-    public string FsdHost => CanFsdHost;
-    public int FsdPort => CanFsdPort;
-    public string AudioHost => CanAudioHost;
-    public int AudioPort => CanAudioPort;
-
     /// <inheritdoc />
     public async Task Initialize()
     {
-        Log.Information("Using Cerulean Aviation Network service endpoints: FSD {FsdHost}:{FsdPort}, audio {AudioHost}:{AudioPort}",
-            CanFsdHost, CanFsdPort, CanAudioHost, CanAudioPort);
+        Log.Information("Using Cerulean Aviation Network service endpoints; FSD and voice servers are chosen in user settings");
         EventBus.Instance.Publish(new StartupStatusChanged("CAN 服务配置已加载"));
         await Task.CompletedTask;
     }
