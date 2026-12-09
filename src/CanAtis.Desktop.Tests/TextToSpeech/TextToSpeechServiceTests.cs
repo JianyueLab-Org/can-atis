@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -61,7 +63,9 @@ public class TextToSpeechServiceTests
 
         var service = server.CreateService(new AppConfig { UserId = "1234", PasswordDecrypted = "secret" });
         await service.Initialize();
-        Assert.Equal("huge-harry", Assert.Single(service.VoiceList).Id);
+        Assert.Contains(service.VoiceList, v => v.Id == "huge-harry");
+        if (OperatingSystem.IsWindows())
+            Assert.Contains(service.VoiceList, v => v.Id == TextToSpeechService.WindowsDefaultVoiceId);
 
         var station = new AtisStation { Identifier = "ZGGG", Name = "Test" };
         station.AtisVoice.Voice = "Huge Harry";
@@ -103,6 +107,91 @@ public class TextToSpeechServiceTests
         var service = new TextToSpeechService(new AppConfig());
         await Assert.ThrowsAsync<AtisBuilderException>(() => service.RequestAudio("WIND CALM.",
             new AtisStation { Identifier = "ZGGG", Name = "Test" }, 'A', CancellationToken.None));
+    }
+
+    [Fact]
+    public void TryResolveWindowsVoice_DistinguishesWindowsAndCanVoices()
+    {
+        var service = new TextToSpeechService(new AppConfig());
+
+        Assert.False(service.TryResolveWindowsVoice(null, out _));
+        Assert.False(service.TryResolveWindowsVoice("Default", out _));
+        Assert.False(service.TryResolveWindowsVoice("Huge Harry", out _));
+
+        Assert.True(service.TryResolveWindowsVoice(TextToSpeechService.WindowsDefaultVoiceName, out var defaultVoice));
+        Assert.Null(defaultVoice);
+
+        Assert.True(service.TryResolveWindowsVoice(TextToSpeechService.WindowsDefaultVoiceId, out var defaultIdVoice));
+        Assert.Null(defaultIdVoice);
+
+        Assert.True(service.TryResolveWindowsVoice("Windows: Microsoft Zira Desktop", out var namedVoice));
+        Assert.Equal("Microsoft Zira Desktop", namedVoice);
+    }
+
+    [Fact]
+    public void WindowsSapi_FormatConstantIs48kHz16BitMono()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        dynamic stream = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpFileStream", true)!)!;
+        try
+        {
+            stream.Format.Type = TextToSpeechService.Saft48kHz16BitMono;
+            dynamic waveFormat = stream.Format.GetWaveFormatEx();
+            try
+            {
+                Assert.Equal(1, (int)waveFormat.Channels);
+                Assert.Equal(48000, (int)waveFormat.SamplesPerSec);
+                Assert.Equal(16, (int)waveFormat.BitsPerSample);
+            }
+            finally
+            {
+                if (Marshal.IsComObject(waveFormat))
+                    Marshal.ReleaseComObject(waveFormat);
+            }
+        }
+        finally
+        {
+            if (Marshal.IsComObject(stream))
+                Marshal.ReleaseComObject(stream);
+        }
+    }
+
+    [Fact]
+    public async Task WindowsSapi_GeneratesNonSilentPcmWithoutCredentials()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var service = new TextToSpeechService(new AppConfig());
+        var station = new AtisStation { Identifier = "ZGGG", Name = "Test" };
+        station.AtisVoice.Voice = TextToSpeechService.WindowsDefaultVoiceName;
+
+        var audio = await service.RequestAudio("Airport information alpha. Wind calm.",
+            station, 'A', CancellationToken.None);
+
+        Assert.NotNull(audio);
+        Assert.True(audio.Length > 9600);
+        Assert.Equal(0, audio.Length % 2);
+        Assert.Contains(audio, sample => sample != 0);
+    }
+
+    [Fact]
+    public async Task WindowsSapi_AllowsNonAsciiText()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var service = new TextToSpeechService(new AppConfig());
+        var station = new AtisStation { Identifier = "ZGGG", Name = "Test" };
+        station.AtisVoice.Voice = TextToSpeechService.WindowsDefaultVoiceName;
+
+        var audio = await service.RequestAudio("广州通播 Alpha.", station, 'A', CancellationToken.None);
+
+        Assert.NotNull(audio);
+        Assert.True(audio.Length > 0);
+        Assert.Equal(0, audio.Length % 2);
     }
 
     private static async Task Write(HttpListenerContext ctx, byte[] bytes)

@@ -5,10 +5,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -16,14 +19,14 @@ using System.Threading.Tasks;
 using CanAtis.Atis;
 using CanAtis.Config;
 using CanAtis.Profiles.Models;
+using CanAtis.Voice.WavPack;
 using Serilog;
 
 namespace CanAtis.TextToSpeech;
 
 /// <summary>
-/// Synthesizes speech with the CAN TTS service (can-tts, DECtalk "Huge Harry"), which returns raw
-/// 48 kHz mono signed 16-bit little-endian PCM. Each request is authenticated with the user's CAN ID and
-/// network password; the service verifies them against the CAN auth API.
+/// Synthesizes speech with either the CAN TTS service (can-tts, DECtalk "Huge Harry") or the local Windows SAPI
+/// engine, returning raw 48 kHz mono signed 16-bit little-endian PCM.
 /// </summary>
 public class TextToSpeechService : ITextToSpeechService
 {
@@ -32,6 +35,21 @@ public class TextToSpeechService : ITextToSpeechService
 
     /// <summary>The default voice catalogue endpoint.</summary>
     public const string DefaultVoicesUrl = "https://tts.ceruleanavi.net/speech/voices";
+
+    /// <summary>Voice identifier prefix for local Windows SAPI voices.</summary>
+    public const string WindowsVoiceIdPrefix = "windows:";
+
+    /// <summary>Display name prefix for local Windows SAPI voices.</summary>
+    public const string WindowsVoiceNamePrefix = "Windows: ";
+
+    /// <summary>Voice identifier for the system default Windows SAPI voice.</summary>
+    public const string WindowsDefaultVoiceId = "windows:default";
+
+    /// <summary>Display name for the system default Windows SAPI voice.</summary>
+    public const string WindowsDefaultVoiceName = "Windows: Default";
+
+    /// <summary>SAPI <c>SpeechAudioFormatType.SAFT48kHz16BitMono</c> format identifier.</summary>
+    public const int Saft48kHz16BitMono = 38;
 
     private const string DefaultVoiceId = "huge-harry";
     private const int MinSpeechRate = 120;
@@ -76,21 +94,27 @@ public class TextToSpeechService : ITextToSpeechService
     /// <inheritdoc />
     public async Task Initialize()
     {
+        List<VoiceMetaData> voices;
         try
         {
             using var response = await _httpClient.GetAsync(_voicesUrl);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadAsStringAsync();
-            var voices = JsonSerializer.Deserialize(json, SourceGenerationContext.NewDefault.ListVoiceMetaData);
-            var valid = voices?.Where(v => !string.IsNullOrWhiteSpace(v.Name) && !string.IsNullOrWhiteSpace(v.Id))
+            var remote = JsonSerializer.Deserialize(json, SourceGenerationContext.NewDefault.ListVoiceMetaData);
+            var valid = remote?.Where(v => !string.IsNullOrWhiteSpace(v.Name) && !string.IsNullOrWhiteSpace(v.Id))
                 .ToList();
-            VoiceList = valid is { Count: > 0 } ? valid : [s_fallbackVoice];
+            voices = valid is { Count: > 0 } ? valid : [s_fallbackVoice];
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Could not load the CAN TTS voice list from {Url}; using Huge Harry", _voicesUrl);
-            VoiceList = [s_fallbackVoice];
+            voices = [s_fallbackVoice];
         }
+
+        if (OperatingSystem.IsWindows())
+            voices.AddRange(await LoadWindowsVoices());
+
+        VoiceList = voices;
     }
 
     /// <inheritdoc />
@@ -101,13 +125,6 @@ public class TextToSpeechService : ITextToSpeechService
         if (string.IsNullOrWhiteSpace(text))
             return null;
 
-        var spoken = PrepareText(text);
-
-        var cid = _appConfig.UserId?.Trim();
-        var password = _appConfig.PasswordDecrypted;
-        if (string.IsNullOrEmpty(cid) || string.IsNullOrEmpty(password))
-            throw new AtisBuilderException("Text to speech requires your CAN ID and network password in user settings.");
-
         var voiceName = station.AtisVoice.Voice;
         if (station.AtisVoice.AlternatingVoices is { Length: >= 2 } voices)
         {
@@ -115,11 +132,121 @@ public class TextToSpeechService : ITextToSpeechService
             voiceName = voices[index < 0 ? index + voices.Length : index];
         }
 
+        if (TryResolveWindowsVoice(voiceName, out var windowsVoice))
+            return await RequestWindowsAudio(text, windowsVoice, station.AtisVoice.SpeechRate, cancellationToken);
+
+        return await RequestCanTtsAudio(text, voiceName, station.AtisVoice.SpeechRate, cancellationToken);
+    }
+
+    /// <summary>
+    /// Determines whether the configured voice targets the local Windows SAPI engine.
+    /// </summary>
+    /// <param name="voiceName">The voice name or identifier from station settings.</param>
+    /// <param name="windowsVoice">The resolved Windows voice token ID or description, or <c>null</c> for the system default.</param>
+    /// <returns><c>true</c> if the voice should be synthesized with Windows SAPI; otherwise <c>false</c>.</returns>
+    public bool TryResolveWindowsVoice(string? voiceName, out string? windowsVoice)
+    {
+        windowsVoice = null;
+        if (string.IsNullOrWhiteSpace(voiceName) ||
+            string.Equals(voiceName, "Default", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var match = VoiceList.FirstOrDefault(v =>
+            string.Equals(v.Name, voiceName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(v.Id, voiceName, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+        {
+            if (!IsWindowsVoice(match))
+                return false;
+
+            windowsVoice = ExtractWindowsSelector(match.Id);
+            return true;
+        }
+
+        if (voiceName.StartsWith(WindowsVoiceIdPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var selector = voiceName[WindowsVoiceIdPrefix.Length..].Trim();
+            windowsVoice = selector.Length == 0 || string.Equals(selector, "Default", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : selector;
+            return true;
+        }
+
+        var legacy = VoiceList.FirstOrDefault(v =>
+            IsWindowsVoice(v) &&
+            (string.Equals(v.Name, WindowsVoiceNamePrefix + voiceName, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(v.Id, WindowsVoiceIdPrefix + voiceName, StringComparison.OrdinalIgnoreCase)));
+        if (legacy != null)
+        {
+            windowsVoice = ExtractWindowsSelector(legacy.Id);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Makes ATIS text acceptable to the service: ASCII only, no square brackets (which DECtalk would
+    /// interpret as inline commands), at most 10,000 characters.
+    /// </summary>
+    /// <param name="text">The text to prepare.</param>
+    /// <returns>The prepared text.</returns>
+    public static string PrepareText(string text)
+    {
+        var builder = new StringBuilder(text.Length);
+        foreach (var c in text.Normalize(NormalizationForm.FormKD))
+        {
+            if (c is '[' or ']')
+            {
+                builder.Append(' ');
+            }
+            else if (c is '\r' or '\n' or '\t' || (c >= ' ' && c <= '~'))
+            {
+                builder.Append(c);
+            }
+            else if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark)
+            {
+                // Drop combining accents left over from normalization (e.g. "é" -> "e").
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                builder.Append(' ');
+            }
+            else
+            {
+                throw new AtisBuilderException(
+                    "The CAN TTS service only supports English text. Remove non-English characters " +
+                    $"(such as '{c}') from the voice ATIS, select a local Windows voice, or use a WAV voice pack.");
+            }
+        }
+
+        var result = builder.ToString().Trim();
+        if (result.Length == 0)
+            throw new AtisBuilderException("The voice ATIS has no speakable English text.");
+
+        if (result.Length > MaxTextLength)
+            throw new AtisBuilderException($"The voice ATIS is longer than {MaxTextLength} characters.");
+
+        return result;
+    }
+
+    private async Task<byte[]?> RequestCanTtsAudio(string text, string? voiceName, int speechRate,
+        CancellationToken cancellationToken)
+    {
+        var spoken = PrepareText(text);
+
+        var cid = _appConfig.UserId?.Trim();
+        var password = _appConfig.PasswordDecrypted;
+        if (string.IsNullOrEmpty(cid) || string.IsNullOrEmpty(password))
+            throw new AtisBuilderException("Text to speech requires your CAN ID and network password in user settings.");
+
         var request = new TextToSpeechRequestDto
         {
             Text = spoken,
-            Voice = ResolveVoiceId(voiceName),
-            SpeechRate = Math.Clamp(station.AtisVoice.SpeechRate, MinSpeechRate, MaxSpeechRate),
+            Voice = ResolveCanVoiceId(voiceName),
+            SpeechRate = Math.Clamp(speechRate, MinSpeechRate, MaxSpeechRate),
             Cid = cid,
             Password = password,
         };
@@ -178,56 +305,12 @@ public class TextToSpeechService : ITextToSpeechService
         }
     }
 
-    /// <summary>
-    /// Makes ATIS text acceptable to the service: ASCII only, no square brackets (which DECtalk would
-    /// interpret as inline commands), at most 10,000 characters.
-    /// </summary>
-    /// <param name="text">The text to prepare.</param>
-    /// <returns>The prepared text.</returns>
-    public static string PrepareText(string text)
+    private string ResolveCanVoiceId(string? voiceName)
     {
-        var builder = new StringBuilder(text.Length);
-        foreach (var c in text.Normalize(NormalizationForm.FormKD))
-        {
-            if (c is '[' or ']')
-            {
-                builder.Append(' ');
-            }
-            else if (c is '\r' or '\n' or '\t' || (c >= ' ' && c <= '~'))
-            {
-                builder.Append(c);
-            }
-            else if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark)
-            {
-                // Drop combining accents left over from normalization (e.g. "é" -> "e").
-            }
-            else if (char.IsWhiteSpace(c))
-            {
-                builder.Append(' ');
-            }
-            else
-            {
-                throw new AtisBuilderException(
-                    "The CAN TTS service only supports English text. Remove non-English characters " +
-                    $"(such as '{c}') from the voice ATIS, or use a WAV voice pack.");
-            }
-        }
-
-        var result = builder.ToString().Trim();
-        if (result.Length == 0)
-            throw new AtisBuilderException("The voice ATIS has no speakable English text.");
-
-        if (result.Length > MaxTextLength)
-            throw new AtisBuilderException($"The voice ATIS is longer than {MaxTextLength} characters.");
-
-        return result;
-    }
-
-    private string ResolveVoiceId(string? voiceName)
-    {
+        var canVoices = VoiceList.Where(v => !IsWindowsVoice(v)).ToList();
         if (!string.IsNullOrWhiteSpace(voiceName))
         {
-            var match = VoiceList.FirstOrDefault(v =>
+            var match = canVoices.FirstOrDefault(v =>
                 string.Equals(v.Name, voiceName, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(v.Id, voiceName, StringComparison.OrdinalIgnoreCase));
             if (match != null)
@@ -235,10 +318,239 @@ public class TextToSpeechService : ITextToSpeechService
 
             if (!string.Equals(voiceName, "Default", StringComparison.OrdinalIgnoreCase))
                 Log.Warning("Voice {Voice} is not provided by the CAN TTS service; using {Fallback}", voiceName,
-                    VoiceList[0].Name);
+                    canVoices.Count > 0 ? canVoices[0].Name : s_fallbackVoice.Name);
         }
 
-        return VoiceList.Count > 0 ? VoiceList[0].Id : DefaultVoiceId;
+        return canVoices.Count > 0 ? canVoices[0].Id : DefaultVoiceId;
+    }
+
+    private static bool IsWindowsVoice(VoiceMetaData voice) =>
+        voice.Id.StartsWith(WindowsVoiceIdPrefix, StringComparison.OrdinalIgnoreCase);
+
+    private static string? ExtractWindowsSelector(string voiceId) =>
+        string.Equals(voiceId, WindowsDefaultVoiceId, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : voiceId[WindowsVoiceIdPrefix.Length..];
+
+    private static async Task<byte[]?> RequestWindowsAudio(string text, string? voiceSelector, int speechRate,
+        CancellationToken cancellationToken)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new AtisBuilderException("Windows local text-to-speech is only available on Windows.");
+
+        try
+        {
+            return await RunSta(() => SynthesizeWindows(text, voiceSelector, speechRate, cancellationToken));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (AtisBuilderException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Error synthesizing Windows speech with voice {Voice}", voiceSelector ?? "Default");
+            throw new AtisBuilderException($"Windows text-to-speech failed: {ex.Message}");
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task<List<VoiceMetaData>> LoadWindowsVoices()
+    {
+        try
+        {
+            return await RunSta(() =>
+            {
+                dynamic voice = CreateComObject("SAPI.SpVoice");
+                try
+                {
+                    dynamic tokens = voice.GetVoices();
+                    try
+                    {
+                        List<VoiceMetaData> voices =
+                        [
+                            new() { Name = WindowsDefaultVoiceName, Id = WindowsDefaultVoiceId },
+                        ];
+                        for (var i = 0; i < (int)tokens.Count; i++)
+                        {
+                            dynamic token = tokens.Item(i);
+                            try
+                            {
+                                var description = (string?)token.GetDescription();
+                                var tokenId = (string?)token.Id;
+                                if (!string.IsNullOrWhiteSpace(description) && !string.IsNullOrWhiteSpace(tokenId))
+                                {
+                                    voices.Add(new VoiceMetaData
+                                    {
+                                        Name = WindowsVoiceNamePrefix + description,
+                                        Id = WindowsVoiceIdPrefix + tokenId,
+                                    });
+                                }
+                            }
+                            finally
+                            {
+                                ReleaseComObject(token);
+                            }
+                        }
+
+                        return voices;
+                    }
+                    finally
+                    {
+                        ReleaseComObject(tokens);
+                    }
+                }
+                finally
+                {
+                    ReleaseComObject(voice);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Error enumerating Windows speech voices");
+            return [];
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static byte[] SynthesizeWindows(string text, string? voiceSelector, int rate,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        dynamic voice = CreateComObject("SAPI.SpVoice");
+        try
+        {
+            SelectWindowsVoice(voice, voiceSelector);
+            // The existing UI uses 180 as its baseline; SAPI uses -10 through +10.
+            voice.Rate = Math.Clamp((rate - 180) / 10, -10, 10);
+            var outputPath = Path.Combine(Path.GetTempPath(), $"can-atis-tts-{Guid.NewGuid():N}.wav");
+            dynamic stream = CreateComObject("SAPI.SpFileStream");
+            var streamOpen = false;
+            try
+            {
+                stream.Format.Type = Saft48kHz16BitMono;
+                stream.Open(outputPath, 3, false); // SSFMCreateForWrite
+                streamOpen = true;
+
+                voice.AudioOutputStream = stream;
+                voice.Speak(text, 17); // SVSFlagsAsync | SVSFIsNotXML (treat user text as plain text)
+                while (!(bool)voice.WaitUntilDone(50))
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        voice.Speak(string.Empty, 3); // Async | PurgeBeforeSpeak
+                        voice.WaitUntilDone(500);
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                // Close flushes the samples and finalizes the RIFF data sizes before reading.
+                stream.Close();
+                streamOpen = false;
+                var samples = WavDecoder.Decode(File.ReadAllBytes(outputPath));
+                if (samples.Length == 0)
+                    throw new AtisBuilderException("Windows text-to-speech returned empty audio.");
+
+                var pcm = new byte[samples.Length * sizeof(short)];
+                Buffer.BlockCopy(samples, 0, pcm, 0, pcm.Length);
+                return pcm;
+            }
+            finally
+            {
+                if (streamOpen)
+                {
+                    try { stream.Close(); } catch (COMException) { }
+                }
+
+                ReleaseComObject(stream);
+                try { File.Delete(outputPath); } catch (IOException) { }
+            }
+        }
+        finally
+        {
+            ReleaseComObject(voice);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void SelectWindowsVoice(dynamic voice, string? voiceSelector)
+    {
+        if (string.IsNullOrWhiteSpace(voiceSelector) ||
+            string.Equals(voiceSelector, "Default", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        dynamic tokens = voice.GetVoices();
+        try
+        {
+            for (var i = 0; i < (int)tokens.Count; i++)
+            {
+                dynamic token = tokens.Item(i);
+                try
+                {
+                    var description = (string?)token.GetDescription();
+                    var tokenId = (string?)token.Id;
+                    if (string.Equals(description, voiceSelector, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(tokenId, voiceSelector, StringComparison.OrdinalIgnoreCase))
+                    {
+                        voice.Voice = token;
+                        return;
+                    }
+                }
+                finally
+                {
+                    ReleaseComObject(token);
+                }
+            }
+
+            Log.Warning("Windows voice {Voice} is not installed; using the system default", voiceSelector);
+        }
+        finally
+        {
+            ReleaseComObject(tokens);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static Task<T> RunSta<T>(Func<T> action)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                completion.SetResult(action());
+            }
+            catch (OperationCanceledException ex)
+            {
+                completion.SetCanceled(ex.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        }) { IsBackground = true, Name = "Windows TTS" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static object CreateComObject(string progId) =>
+        Activator.CreateInstance(Type.GetTypeFromProgID(progId, true)!)
+        ?? throw new InvalidOperationException($"Could not create {progId}.");
+
+    [SupportedOSPlatform("windows")]
+    private static void ReleaseComObject(object value)
+    {
+        if (Marshal.IsComObject(value))
+            Marshal.ReleaseComObject(value);
     }
 
     private static async Task<byte[]> ReadPcm(HttpResponseMessage response, CancellationToken cancellationToken)
