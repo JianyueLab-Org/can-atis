@@ -42,7 +42,7 @@ use VATSIM authentication, the vATIS SignalR hub, or a VATSIM voice REST API.
 
 ## Text to Speech
 
-Text to Speech uses the CAN TTS service ([can-tts](https://github.com/JianyueLab/can-tts),
+Text to Speech uses the CAN TTS service ([can-tts](https://github.com/JianyueLab-Org/can-tts),
 DECtalk **Huge Harry**). Select **Text to Speech** in the station configuration, choose
 a voice and speech rate (120–240 WPM), save, and use **Sandbox** to preview audio.
 
