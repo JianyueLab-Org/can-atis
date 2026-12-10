@@ -96,6 +96,7 @@
 						<RadioButton Theme="{StaticResource RadioButton}" GroupName="AtisType" Content="Arrival" IsChecked="{Binding AtisType, DataType=vm:NewAtisStationDialogViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static models:AtisType.Arrival}}" />
 					</StackPanel>
 				</StackPanel>
+				<CheckBox Theme="{StaticResource CheckBox}" Content="中英双语 ATIS" ToolTip.Tip="启用中国民航中英双语通播（先播报中文，再播报英文，符合 MH/T 4034-2012）；不勾选则仅播报英文。" IsChecked="{Binding UseChineseAtis, DataType=vm:NewAtisStationDialogViewModel}" />
 				<StackPanel Orientation="Horizontal" Spacing="10">
 					<Button Theme="{StaticResource Dark}" Height="30" MinWidth="70" Command="{Binding OkButtonCommand, DataType=vm:NewAtisStationDialogViewModel}" CommandParameter="{Binding ElementName=Window}" IsDefault="True">OK</Button>
 					<Button Theme="{StaticResource Dark}" Height="30" MinWidth="70" Command="{Binding CancelButtonCommand, DataType=vm:NewAtisStationDialogViewModel}" CommandParameter="{Binding ElementName=Window}">Cancel</Button>

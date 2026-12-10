@@ -25,6 +25,7 @@ public class WindShearNode : BaseNode<string>
         }
         else if (metar.WindshearRunways != null)
         {
+            var useChinese = Station?.UseChineseAtis == true;
             var voiceResult = new List<string>();
             var textResult = new List<string>();
 
@@ -40,24 +41,26 @@ public class WindShearNode : BaseNode<string>
                 {
                     if (int.TryParse(match.Groups[1].Value, out var runwayNumber))
                     {
-                        var runwaySide = match.Groups[2].Value switch
-                        {
-                            "L" => " LEFT",
-                            "R" => " RIGHT",
-                            "C" => " CENTER",
-                            _ => ""
-                        };
+                        var runwayVoice = useChinese
+                            ? StringExtensions.RwyNumbersToChineseWords(runwayNumber, match.Groups[2].Value, prefix: false)
+                            : $"{runwayNumber.ToSerialFormat(leadingZero: true)}{match.Groups[2].Value switch
+                            {
+                                "L" => " LEFT",
+                                "R" => " RIGHT",
+                                "C" => " CENTER",
+                                _ => ""
+                            }}";
 
                         var voice = Regex.Replace(
                             Station?.AtisFormat?.WindShear.RunwayVoice ?? Defaults.RunwayVoiceFormat, "{Runway}",
-                            $"{runwayNumber.ToSerialFormat(leadingZero: true)}{runwaySide}", RegexOptions.IgnoreCase);
+                            runwayVoice, RegexOptions.IgnoreCase);
                         voiceResult.Add(voice);
                     }
                 }
             }
 
-            VoiceAtis = string.Join(", ", voiceResult);
-            TextAtis = string.Join(" ", textResult);
+            VoiceAtis = string.Join(useChinese ? "，" : ", ", voiceResult);
+            TextAtis = string.Join(useChinese ? "，" : " ", textResult);
         }
     }
 

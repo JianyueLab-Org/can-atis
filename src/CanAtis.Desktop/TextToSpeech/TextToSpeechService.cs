@@ -139,6 +139,16 @@ public class TextToSpeechService : ITextToSpeechService
     }
 
     /// <summary>
+    /// Determines whether a voice display name or identifier uses a local Windows SAPI prefix.
+    /// </summary>
+    /// <param name="voiceName">The configured voice name or identifier.</param>
+    /// <returns><c>true</c> if prefixed as a Windows SAPI voice; otherwise <c>false</c>.</returns>
+    public static bool IsWindowsVoiceName(string? voiceName) =>
+        !string.IsNullOrWhiteSpace(voiceName) &&
+        (voiceName.StartsWith(WindowsVoiceNamePrefix, StringComparison.OrdinalIgnoreCase) ||
+         voiceName.StartsWith(WindowsVoiceIdPrefix, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// Determines whether the configured voice targets the local Windows SAPI engine.
     /// </summary>
     /// <param name="voiceName">The voice name or identifier from station settings.</param>

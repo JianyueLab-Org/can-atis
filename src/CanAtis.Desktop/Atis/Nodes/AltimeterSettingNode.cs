@@ -113,13 +113,18 @@ public class AltimeterSettingNode : BaseNodeMetarRepository<Value>
         if (format == null)
             return "";
 
+        var useChinese = Station.UseChineseAtis;
         var altimeter = ((int)node.ActualValue).ToString(CultureInfo.InvariantCulture);
         var inHg = _pressureInHg.ToString("00.00", CultureInfo.GetCultureInfo("en-US"));
 
-        format = Regex.Replace(format, "{altimeter}", _ => Render("altimeter", ((int)node.ActualValue).ToSerialFormat(), altimeter, true), RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, @"{altimeter\|text}", _ => Render("text", ((int)node.ActualValue).ToSerialFormat(), altimeter, true), RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, @"{altimeter\|inhg}", _ => Render("inhg", inHg.ToSerialFormat(Station.AtisFormat.Altimeter.PronounceDecimal) ?? string.Empty, inHg, true), RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, @"{altimeter\|hpa}", _ => Render("hpa", _pressureHpa.ToSerialFormat(), _pressureHpa.ToString(), true), RegexOptions.IgnoreCase);
+        string SpeakInt(int value) => useChinese ? value.ToChineseSerialFormat() : value.ToSerialFormat();
+
+        format = Regex.Replace(format, "{altimeter}", _ => Render("altimeter", SpeakInt((int)node.ActualValue), altimeter, true), RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, @"{altimeter\|text}", _ => Render("text", SpeakInt((int)node.ActualValue), altimeter, true), RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, @"{altimeter\|inhg}", _ => Render("inhg",
+            (useChinese ? inHg.ToChineseSerialFormat() : inHg.ToSerialFormat(Station.AtisFormat.Altimeter.PronounceDecimal)) ?? string.Empty,
+            inHg, true), RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, @"{altimeter\|hpa}", _ => Render("hpa", SpeakInt(_pressureHpa), _pressureHpa.ToString(), true), RegexOptions.IgnoreCase);
 
         var qfeMatch = Regex.Match(format, @"\{qfe\|(\d+)\}", RegexOptions.IgnoreCase);
         if (qfeMatch.Success)
@@ -127,7 +132,7 @@ public class AltimeterSettingNode : BaseNodeMetarRepository<Value>
             int.TryParse(qfeMatch.Groups[1].Value, out var elevation);
             var qfe = CalculateQfe(_pressureHpa, elevation);
             var qfeDigits = qfe.ToString(CultureInfo.InvariantCulture);
-            format = Regex.Replace(format, @"\{qfe\|(\d+)\}", _ => Render("qfe", qfe.ToSerialFormat(), qfeDigits, true), RegexOptions.IgnoreCase);
+            format = Regex.Replace(format, @"\{qfe\|(\d+)\}", _ => Render("qfe", SpeakInt(qfe), qfeDigits, true), RegexOptions.IgnoreCase);
         }
 
         var secondaryAltimeterMatch = Regex.Match(format, @"{altimeter\|(\w{4})}", RegexOptions.IgnoreCase);
@@ -135,7 +140,10 @@ public class AltimeterSettingNode : BaseNodeMetarRepository<Value>
         {
             if (_altimeterSettings.TryGetValue(secondaryAltimeterMatch.Groups[1].Value.ToUpperInvariant(), out var pressure))
             {
-                format = Regex.Replace(format, @"{altimeter\|(\w{4})}", pressure.ActualValue.ToSerialFormat(), RegexOptions.IgnoreCase);
+                var secondary = useChinese
+                    ? ((int)pressure.ActualValue).ToChineseSerialFormat()
+                    : pressure.ActualValue.ToSerialFormat();
+                format = Regex.Replace(format, @"{altimeter\|(\w{4})}", secondary, RegexOptions.IgnoreCase);
             }
         }
 
@@ -151,7 +159,8 @@ public class AltimeterSettingNode : BaseNodeMetarRepository<Value>
             digits,
             voice ? format?.Voice : format?.Text,
             !voice,
-            altimeter?.PronounceDecimal ?? false);
+            altimeter?.PronounceDecimal ?? false,
+            Station?.UseChineseAtis ?? false);
     }
 
     private async Task Parse(Pressure? pressure)

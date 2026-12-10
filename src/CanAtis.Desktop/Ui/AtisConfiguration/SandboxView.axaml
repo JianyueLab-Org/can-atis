@@ -51,33 +51,63 @@
 			</ComboBox>
 		</Grid>
 		<TextBlock Grid.Row="2" IsVisible="{Binding IsExternalPreset, DataType=vm:SandboxViewModel, FallbackValue=False}" TextWrapping="Wrap" Foreground="#A0A0A0" Text="This preset uses an external ATIS generator. The ATIS is generated from the URLs and runways configured on the Presets tab, so Airport Conditions and NOTAMs do not apply."/>
-		<Grid Grid.Row="2" ColumnDefinitions="50*,10,50*" IsVisible="{Binding !IsExternalPreset, DataType=vm:SandboxViewModel, FallbackValue=True}">
-			<Grid RowDefinitions="Auto,*" Grid.Column="0">
-				<StackPanel Orientation="Horizontal" Spacing="5">
-					<Button Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,0,5" Command="{Binding OpenStaticAirportConditionsDialogCommand, DataType=vm:SandboxViewModel}">AIRPORT CONDITIONS</Button>
-					<Button Theme="{StaticResource HyperlinkButtonSave}" FontFamily="{StaticResource Monospace}" FontWeight="Bold" IsVisible="{Binding HasUnsavedAirportConditions, DataType=vm:SandboxViewModel, FallbackValue=False}" Command="{Binding SaveAirportConditionsTextCommand, DataType=vm:SandboxViewModel}">*SAVE CHANGES*</Button>
+		<Grid Grid.Row="2" ColumnDefinitions="50*,10,50*" RowDefinitions="Auto,*" IsVisible="{Binding !IsExternalPreset, DataType=vm:SandboxViewModel, FallbackValue=True}">
+			<Grid Grid.Row="0" Grid.Column="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,5" VerticalAlignment="Center">
+				<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+					<Button Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Command="{Binding OpenStaticAirportConditionsDialogCommand, DataType=vm:SandboxViewModel}">AIRPORT CONDITIONS</Button>
+					<Button IsVisible="{Binding UseChineseAtis, DataType=vm:SandboxViewModel, FallbackValue=False}" Theme="{StaticResource Dark}" Height="24" MinHeight="24" Padding="8,0" FontSize="12" VerticalAlignment="Center" Content="{Binding AirportConditionsLanguageToggleText, DataType=vm:SandboxViewModel}" ToolTip.Tip="在中文机场情况与英文机场情况之间切换" Command="{Binding ToggleAirportConditionsLanguageCommand, DataType=vm:SandboxViewModel}"/>
+					<Button Theme="{StaticResource HyperlinkButtonSave}" FontFamily="{StaticResource Monospace}" FontWeight="Bold" VerticalAlignment="Center" IsVisible="{Binding HasUnsavedAirportConditions, DataType=vm:SandboxViewModel, FallbackValue=False}" Command="{Binding SaveAirportConditionsTextCommand, DataType=vm:SandboxViewModel}">*SAVE CHANGES*</Button>
 				</StackPanel>
-				<editor:TextEditor Name="AirportConditions" Grid.Row="1" MinHeight="60" Padding="4" Document="{Binding AirportConditionsTextDocument, DataType=vm:SandboxViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" TextChanged="AirportConditions_OnTextChanged">
+				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding UseChineseAtis, DataType=vm:SandboxViewModel, FallbackValue=False}">
+					<Button IsVisible="{Binding ShowChineseAirportConditions, DataType=vm:SandboxViewModel, FallbackValue=True}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→英" ToolTip.Tip="将中文机场情况翻译到英文框" Command="{Binding TranslateAirportConditionsToEnglishCommand, DataType=vm:SandboxViewModel}"/>
+					<Button IsVisible="{Binding ShowEnglishAirportConditions, DataType=vm:SandboxViewModel, FallbackValue=False}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→中" ToolTip.Tip="将英文机场情况翻译到中文框" Command="{Binding TranslateAirportConditionsToChineseCommand, DataType=vm:SandboxViewModel}"/>
+					<CheckBox IsChecked="{Binding AutoTranslateAirportConditions, DataType=vm:SandboxViewModel}" Theme="{StaticResource CheckBox}" FontSize="12" Content="自动翻译" VerticalAlignment="Center" ToolTip.Tip="勾选后修改中文机场情况将按 MH/T 4014 用语自动同步翻译到英文框（编辑英文框不会自动覆盖中文，如需反向翻译请点击「译→中」）。"/>
+				</StackPanel>
+			</Grid>
+			<Panel Grid.Row="1" Grid.Column="0">
+				<editor:TextEditor Name="AirportConditions" IsVisible="{Binding ShowChineseAirportConditions, DataType=vm:SandboxViewModel, FallbackValue=True}" MinHeight="60" Padding="4" Document="{Binding AirportConditionsTextDocument, DataType=vm:SandboxViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" TextChanged="AirportConditions_OnTextChanged">
 					<Interaction.Behaviors>
 						<behaviors:TextEditorUpperCaseBehavior/>
 						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:SandboxViewModel}"/>
 						<behaviors:TextEditorSpokenTextBehavior/>
 					</Interaction.Behaviors>
 				</editor:TextEditor>
-			</Grid>
-			<Grid RowDefinitions="Auto,*" Grid.Column="2">
-				<StackPanel Orientation="Horizontal" Spacing="5">
-					<Button Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,0,5" Command="{Binding OpenStaticNotamsDialogCommand, DataType=vm:SandboxViewModel}">NOTAMS</Button>
-					<Button Theme="{StaticResource HyperlinkButtonSave}" FontFamily="{StaticResource Monospace}" FontWeight="Bold" IsVisible="{Binding HasUnsavedNotams, DataType=vm:SandboxViewModel, FallbackValue=False}" Command="{Binding SaveNotamsTextCommand, DataType=vm:SandboxViewModel}">*SAVE CHANGES*</Button>
-				</StackPanel>
-				<editor:TextEditor Name="NotamFreeText" Grid.Row="1" MinHeight="60" Padding="4" Document="{Binding NotamsTextDocument, DataType=vm:SandboxViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" TextChanged="NotamFreeText_OnTextChanged">
+				<editor:TextEditor Name="EnglishAirportConditions" IsVisible="{Binding ShowEnglishAirportConditions, DataType=vm:SandboxViewModel, FallbackValue=False}" MinHeight="60" Padding="4" Document="{Binding EnglishAirportConditionsTextDocument, DataType=vm:SandboxViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" TextChanged="EnglishAirportConditions_OnTextChanged">
 					<Interaction.Behaviors>
 						<behaviors:TextEditorUpperCaseBehavior/>
 						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:SandboxViewModel}"/>
 						<behaviors:TextEditorSpokenTextBehavior/>
 					</Interaction.Behaviors>
 				</editor:TextEditor>
+			</Panel>
+			<Grid Grid.Row="0" Grid.Column="2" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,5" VerticalAlignment="Center">
+				<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+					<Button Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Command="{Binding OpenStaticNotamsDialogCommand, DataType=vm:SandboxViewModel}">NOTAMS</Button>
+					<Button IsVisible="{Binding UseChineseAtis, DataType=vm:SandboxViewModel, FallbackValue=False}" Theme="{StaticResource Dark}" Height="24" MinHeight="24" Padding="8,0" FontSize="12" VerticalAlignment="Center" Content="{Binding NotamsLanguageToggleText, DataType=vm:SandboxViewModel}" ToolTip.Tip="在中文航行通告与英文航行通告之间切换" Command="{Binding ToggleNotamsLanguageCommand, DataType=vm:SandboxViewModel}"/>
+					<Button Theme="{StaticResource HyperlinkButtonSave}" FontFamily="{StaticResource Monospace}" FontWeight="Bold" VerticalAlignment="Center" IsVisible="{Binding HasUnsavedNotams, DataType=vm:SandboxViewModel, FallbackValue=False}" Command="{Binding SaveNotamsTextCommand, DataType=vm:SandboxViewModel}">*SAVE CHANGES*</Button>
+				</StackPanel>
+				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding UseChineseAtis, DataType=vm:SandboxViewModel, FallbackValue=False}">
+					<Button IsVisible="{Binding ShowChineseNotams, DataType=vm:SandboxViewModel, FallbackValue=True}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→英" ToolTip.Tip="将中文航行通告翻译到英文框" Command="{Binding TranslateNotamsToEnglishCommand, DataType=vm:SandboxViewModel}"/>
+					<Button IsVisible="{Binding ShowEnglishNotams, DataType=vm:SandboxViewModel, FallbackValue=False}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→中" ToolTip.Tip="将英文航行通告翻译到中文框" Command="{Binding TranslateNotamsToChineseCommand, DataType=vm:SandboxViewModel}"/>
+					<CheckBox IsChecked="{Binding AutoTranslateNotams, DataType=vm:SandboxViewModel}" Theme="{StaticResource CheckBox}" FontSize="12" Content="自动翻译" VerticalAlignment="Center" ToolTip.Tip="勾选后修改中文航行通告将按 MH/T 4014 用语自动同步翻译到英文框（编辑英文框不会自动覆盖中文，如需反向翻译请点击「译→中」）。"/>
+				</StackPanel>
 			</Grid>
+			<Panel Grid.Row="1" Grid.Column="2">
+				<editor:TextEditor Name="NotamFreeText" IsVisible="{Binding ShowChineseNotams, DataType=vm:SandboxViewModel, FallbackValue=True}" MinHeight="60" Padding="4" Document="{Binding NotamsTextDocument, DataType=vm:SandboxViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" TextChanged="NotamFreeText_OnTextChanged">
+					<Interaction.Behaviors>
+						<behaviors:TextEditorUpperCaseBehavior/>
+						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:SandboxViewModel}"/>
+						<behaviors:TextEditorSpokenTextBehavior/>
+					</Interaction.Behaviors>
+				</editor:TextEditor>
+				<editor:TextEditor Name="EnglishNotamFreeText" IsVisible="{Binding ShowEnglishNotams, DataType=vm:SandboxViewModel, FallbackValue=False}" MinHeight="60" Padding="4" Document="{Binding EnglishNotamsTextDocument, DataType=vm:SandboxViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" TextChanged="EnglishNotamFreeText_OnTextChanged">
+					<Interaction.Behaviors>
+						<behaviors:TextEditorUpperCaseBehavior/>
+						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:SandboxViewModel}"/>
+						<behaviors:TextEditorSpokenTextBehavior/>
+					</Interaction.Behaviors>
+				</editor:TextEditor>
+			</Panel>
 		</Grid>
 		<Grid Grid.Row="3" ColumnDefinitions="50*,10,50*" RowDefinitions="*,Auto">
 			<Grid Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="5">

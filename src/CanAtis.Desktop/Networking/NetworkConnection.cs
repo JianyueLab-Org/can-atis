@@ -387,7 +387,7 @@ public class NetworkConnection : INetworkConnection, IDisposable
 
                 if (_atisStation != null && !string.IsNullOrEmpty(_atisStation.TextAtis))
                 {
-                    var collection = FormatAtisText(_atisStation.TextAtis);
+                    var collection = FormatAtisText(_atisStation.TextAtis, wrapMultiline: _atisStation.UseChineseAtis);
                     foreach (var line in collection)
                     {
                         num++;
@@ -585,37 +585,46 @@ public class NetworkConnection : INetworkConnection, IDisposable
     /// Splits text ATIS into the lines sent in an FSD ATIS query response.
     /// </summary>
     /// <param name="atisText">The text ATIS.</param>
-    /// <returns>The lines to send, each at most 64 characters unless the text already has line breaks.</returns>
-    public static List<string> FormatAtisText(string atisText)
+    /// <param name="wrapMultiline">When <c>true</c>, wraps each paragraph to 64 characters even if line breaks are already present.</param>
+    /// <returns>The lines to send, wrapped to at most 64 characters unless <paramref name="wrapMultiline"/> is <c>false</c> and the text already has line breaks.</returns>
+    public static List<string> FormatAtisText(string atisText, bool wrapMultiline = false)
     {
-        // Check if the text contains any line breaks
-        if (atisText.Contains('\n') || atisText.Contains('\r'))
+        if (!wrapMultiline && (atisText.Contains('\n') || atisText.Contains('\r')))
         {
-            // Use existing line breaks
             return [.. atisText.Split(["\r\n", "\n", "\r"], StringSplitOptions.None)];
         }
-
-        // Break up the text into lines of at most 64 characters. Prefer breaking at whitespace; Chinese text
+        // Break up each paragraph into lines of at most 64 characters. Prefer breaking at whitespace; Chinese text
         // has no spaces, so fall back to a hard break instead of dropping the start of the text.
         const int maxLineLength = 64;
         var lines = new List<string>();
-        var remaining = atisText.Trim();
-        while (remaining.Length > maxLineLength)
+        var paragraphs = atisText.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
+        foreach (var paragraph in paragraphs)
         {
-            var cut = remaining.LastIndexOf(' ', maxLineLength);
-            if (cut <= 0)
+            var remaining = paragraph.Trim();
+            if (remaining.Length == 0)
             {
-                cut = maxLineLength;
-                if (char.IsHighSurrogate(remaining[cut - 1]))
-                    cut--;
+                if (paragraphs.Length > 1)
+                    lines.Add(string.Empty);
+                continue;
             }
 
-            lines.Add(remaining[..cut].TrimEnd());
-            remaining = remaining[cut..].TrimStart();
-        }
+            while (remaining.Length > maxLineLength)
+            {
+                var cut = remaining.LastIndexOf(' ', maxLineLength);
+                if (cut <= 0)
+                {
+                    cut = maxLineLength;
+                    if (char.IsHighSurrogate(remaining[cut - 1]))
+                        cut--;
+                }
 
-        if (remaining.Length > 0)
-            lines.Add(remaining);
+                lines.Add(remaining[..cut].TrimEnd());
+                remaining = remaining[cut..].TrimStart();
+            }
+
+            if (remaining.Length > 0)
+                lines.Add(remaining);
+        }
 
         return lines;
     }

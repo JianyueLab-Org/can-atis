@@ -14,6 +14,7 @@ using ReactiveUI;
 using CanAtis.Events;
 using CanAtis.Events.EventBus;
 using CanAtis.Profiles;
+using CanAtis.Profiles.AtisFormat;
 using CanAtis.Profiles.Models;
 using CanAtis.Sessions;
 using CanAtis.TextToSpeech;
@@ -51,6 +52,8 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     private string? _textToSpeechVoice;
     private bool _useDecimalTerminology;
     private bool _randomizeAtisLetterOnConnect;
+    private bool _useChineseAtis;
+    private bool _isLoadingStation;
     private string? _idsEndpoint;
     private ObservableCollection<VoiceMetaData>? _availableVoices;
     private bool _showDuplicateAtisTypeError;
@@ -299,6 +302,31 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether this station uses Chinese ATIS formatting and voice rules.
+    /// </summary>
+    public bool UseChineseAtis
+    {
+        get => _useChineseAtis;
+        set
+        {
+            var changed = _useChineseAtis != value;
+            this.RaiseAndSetIfChanged(ref _useChineseAtis, value);
+            _changeTracker.TrackChange(nameof(UseChineseAtis), value);
+
+            // Only fill a local Windows Chinese voice when unset so an explicit CAN TTS selection stays for the English half.
+            if (changed && value && !_isLoadingStation && UseTextToSpeech &&
+                string.IsNullOrWhiteSpace(TextToSpeechVoice))
+            {
+                var preferred = ChineseAtisFormat.FindPreferredChineseVoice(AvailableVoices);
+                if (!string.IsNullOrEmpty(preferred))
+                {
+                    TextToSpeechVoice = preferred;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the IDS endpoint.
     /// </summary>
     public string? IdsEndpoint
@@ -366,6 +394,7 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
         CodeRangeHigh = '\0';
         UseDecimalTerminology = false;
         RandomizeAtisLetterOnConnect = false;
+        UseChineseAtis = false;
         UseTextToSpeech = false;
         UseWavPack = false;
         SelectedWavPack = null;
@@ -456,6 +485,12 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
             SelectedStation.RandomizeAtisLetterOnConnect = RandomizeAtisLetterOnConnect;
         }
 
+        var invalidBilingualWavPack = UseWavPack && UseChineseAtis;
+        if (!invalidBilingualWavPack && SelectedStation.UseChineseAtis != UseChineseAtis)
+        {
+            SelectedStation.UseChineseAtis = UseChineseAtis;
+        }
+
         if (SelectedStation.IdsEndpoint != IdsEndpoint)
         {
             SelectedStation.IdsEndpoint = IdsEndpoint ?? string.Empty;
@@ -463,22 +498,32 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
 
         if (UseWavPack && _selectedWavPack == null)
         {
+            SelectedTabIndex = 0;
             RaiseError(nameof(SelectedWavPack),
                 _wavPackId != null
                     ? "The voice pack this station used is not installed. Choose another or import it."
                     : "Choose a voice pack.");
         }
-
-        var voiceChanged = SelectedStation.AtisVoice.UseTextToSpeech != UseTextToSpeech ||
-                           SelectedStation.AtisVoice.UseWavPack != UseWavPack;
-        SelectedStation.AtisVoice.UseTextToSpeech = UseTextToSpeech;
-        SelectedStation.AtisVoice.UseWavPack = UseWavPack;
-        SelectedStation.AtisVoice.WavPackId = _wavPackId;
-        SelectedStation.AtisVoice.WavPackPath = _wavPackPath;
-        if (voiceChanged)
+        else if (invalidBilingualWavPack)
         {
-            EventBus.Instance.Publish(new AtisVoiceTypeChanged(SelectedStation.Id,
-                SelectedStation.AtisVoice.IsAutomatic));
+            SelectedTabIndex = 0;
+            RaiseError(nameof(SelectedWavPack),
+                "WAV voice packs do not support bilingual Chinese/English ATIS.");
+        }
+
+        if (!invalidBilingualWavPack)
+        {
+            var voiceChanged = SelectedStation.AtisVoice.UseTextToSpeech != UseTextToSpeech ||
+                               SelectedStation.AtisVoice.UseWavPack != UseWavPack;
+            SelectedStation.AtisVoice.UseTextToSpeech = UseTextToSpeech;
+            SelectedStation.AtisVoice.UseWavPack = UseWavPack;
+            SelectedStation.AtisVoice.WavPackId = _wavPackId;
+            SelectedStation.AtisVoice.WavPackPath = _wavPackPath;
+            if (voiceChanged)
+            {
+                EventBus.Instance.Publish(new AtisVoiceTypeChanged(SelectedStation.Id,
+                    SelectedStation.AtisVoice.IsAutomatic));
+            }
         }
 
         if (SelectedStation.AtisVoice.Voice != TextToSpeechVoice)
@@ -576,27 +621,36 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
 
         _changeTracker.ResetChanges();
 
-        SelectedTabIndex = -1;
-        SelectedStation = station;
-        Frequency = station.Frequency > 0
-            ? (station.Frequency / 1000000.0).ToString("000.000", CultureInfo.GetCultureInfo("en-US"))
-            : string.Empty;
-        AtisType = station.AtisType;
-        CodeRangeLow = station.CodeRange.Low;
-        CodeRangeHigh = station.CodeRange.High;
-        UseDecimalTerminology = station.UseDecimalTerminology;
-        RandomizeAtisLetterOnConnect = station.RandomizeAtisLetterOnConnect;
-        IdsEndpoint = station.IdsEndpoint;
-        UseTextToSpeech = station.AtisVoice.UseTextToSpeech;
-        UseWavPack = station.AtisVoice.UseWavPack;
-        _wavPackId = station.AtisVoice.WavPackId;
-        _wavPackPath = station.AtisVoice.WavPackPath;
-        RefreshWavPacks();
-        TextToSpeechVoice = station.AtisVoice.Voice;
+        _isLoadingStation = true;
+        try
+        {
+            SelectedTabIndex = -1;
+            SelectedStation = station;
+            Frequency = station.Frequency > 0
+                ? (station.Frequency / 1000000.0).ToString("000.000", CultureInfo.GetCultureInfo("en-US"))
+                : string.Empty;
+            AtisType = station.AtisType;
+            CodeRangeLow = station.CodeRange.Low;
+            CodeRangeHigh = station.CodeRange.High;
+            UseDecimalTerminology = station.UseDecimalTerminology;
+            RandomizeAtisLetterOnConnect = station.RandomizeAtisLetterOnConnect;
+            UseChineseAtis = station.UseChineseAtis;
+            IdsEndpoint = station.IdsEndpoint;
+            UseTextToSpeech = station.AtisVoice.UseTextToSpeech;
+            UseWavPack = station.AtisVoice.UseWavPack;
+            _wavPackId = station.AtisVoice.WavPackId;
+            _wavPackPath = station.AtisVoice.WavPackPath;
+            RefreshWavPacks();
+            TextToSpeechVoice = station.AtisVoice.Voice;
 
-        // Ensure speech rate is a valid value.
-        SelectedSpeechRate = s_allowedSpeechRates.Contains(station.AtisVoice.SpeechRate)
-            ? station.AtisVoice.SpeechRate
-            : 180; // Fallback to default speech rate value.
+            // Ensure speech rate is a valid value.
+            SelectedSpeechRate = s_allowedSpeechRates.Contains(station.AtisVoice.SpeechRate)
+                ? station.AtisVoice.SpeechRate
+                : 180; // Fallback to default speech rate value.
+        }
+        finally
+        {
+            _isLoadingStation = false;
+        }
     }
 }

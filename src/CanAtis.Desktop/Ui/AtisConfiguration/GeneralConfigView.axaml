@@ -119,10 +119,11 @@
 						<RadioButton Grid.Row="2" Grid.Column="0" Theme="{StaticResource RadioButton}" Content="WAV Voice Pack" IsChecked="{Binding UseWavPack, DataType=vm:GeneralConfigViewModel}" ToolTip.Tip="Build the voice ATIS from a pre-recorded WAV voice pack."/>
 						<ComboBox Grid.Row="2" Grid.Column="1" Width="280" Classes="Dark" HorizontalAlignment="Stretch" PlaceholderText="Choose a voice pack" ItemsSource="{Binding AvailableWavPacks, DataType=vm:GeneralConfigViewModel}" SelectedItem="{Binding SelectedWavPack, DataType=vm:GeneralConfigViewModel}" DisplayMemberBinding="{Binding DisplayName, DataType=wavpack:WavPackInfo}" IsEnabled="{Binding UseWavPack, DataType=vm:GeneralConfigViewModel, FallbackValue=False}"/>
 					</Grid>
-					<StackPanel Orientation="Horizontal" Spacing="20">
-						<CheckBox Theme="{StaticResource CheckBox}" Content="Use &quot;decimal&quot; terminology in spoken text" ToolTip.Tip="Spoken decimal numbers will be spoken using &quot;decimal&quot; instead of &quot;point&quot; (e.g. one two one decimal three five)." IsChecked="{Binding UseDecimalTerminology, DataType=vm:GeneralConfigViewModel}" />
-						<CheckBox Theme="{StaticResource CheckBox}" Content="Randomize ATIS letter on connect" ToolTip.Tip="Start with a random letter within the code range each time this ATIS connects. Ignored when the letter is synced from the real-world ATIS." IsChecked="{Binding RandomizeAtisLetterOnConnect, DataType=vm:GeneralConfigViewModel}" />
-					</StackPanel>
+					<WrapPanel Orientation="Horizontal">
+						<CheckBox Margin="0,0,20,6" Theme="{StaticResource CheckBox}" Content="中英双语 ATIS" ToolTip.Tip="启用中国民航中英双语通播（先播报中文，再播报英文，符合 MH/T 4034-2012）；不勾选则仅播报英文。中文使用本地 Windows 中文语音，英文自动使用本地 Windows 英文语音或所选 CAN TTS 语音。" IsChecked="{Binding UseChineseAtis, DataType=vm:GeneralConfigViewModel}" />
+						<CheckBox Margin="0,0,20,6" Theme="{StaticResource CheckBox}" Content="Use &quot;decimal&quot; terminology in spoken text" ToolTip.Tip="Spoken decimal numbers will be spoken using &quot;decimal&quot; instead of &quot;point&quot; (e.g. one two one decimal three five)." IsChecked="{Binding UseDecimalTerminology, DataType=vm:GeneralConfigViewModel}" />
+						<CheckBox Margin="0,0,0,6" Theme="{StaticResource CheckBox}" Content="Randomize ATIS letter on connect" ToolTip.Tip="Start with a random letter within the code range each time this ATIS connects. Ignored when the letter is synced from the real-world ATIS." IsChecked="{Binding RandomizeAtisLetterOnConnect, DataType=vm:GeneralConfigViewModel}" />
+					</WrapPanel>
 				</StackPanel>
 			</Border>
 		</StackPanel>

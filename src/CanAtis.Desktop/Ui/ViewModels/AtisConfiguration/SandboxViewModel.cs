@@ -24,6 +24,7 @@ using CanAtis.Atis.Extensions;
 using CanAtis.Events;
 using CanAtis.Events.EventBus;
 using CanAtis.Profiles;
+using CanAtis.Profiles.AtisFormat;
 using CanAtis.Profiles.Models;
 using CanAtis.Sessions;
 using CanAtis.Ui.Common;
@@ -63,7 +64,15 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
     private bool _isLoading;
     private int _refreshVersion;
     private TextDocument? _airportConditionsTextDocument = new();
+    private TextDocument? _englishAirportConditionsTextDocument = new();
     private TextDocument? _notamsTextDocument = new();
+    private TextDocument? _englishNotamsTextDocument = new();
+    private bool _autoTranslateAirportConditions;
+    private bool _isEditingEnglishAirportConditions;
+    private bool _isSyncingAirportConditions;
+    private bool _autoTranslateNotams;
+    private bool _isEditingEnglishNotams;
+    private bool _isSyncingNotams;
     private TextDocument _textAtisTextDocument = new();
     private TextDocument _voiceAtisTextDocument = new();
     private List<ICompletionData> _contractionCompletionData = [];
@@ -99,7 +108,19 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
             ReactiveCommand.CreateFromTask(HandleOpenStaticAirportConditionsDialog);
         OpenStaticNotamsDialogCommand = ReactiveCommand.CreateFromTask(HandleOpenStaticNotamsDialog);
         SaveAirportConditionsTextCommand = ReactiveCommand.Create(HandleSaveAirportConditionsText);
+        ToggleAirportConditionsLanguageCommand = ReactiveCommand.Create(() =>
+        {
+            IsEditingEnglishAirportConditions = !IsEditingEnglishAirportConditions;
+        });
+        TranslateAirportConditionsToEnglishCommand = ReactiveCommand.Create(() => SyncAirportConditionsToEnglish(markUnsaved: true));
+        TranslateAirportConditionsToChineseCommand = ReactiveCommand.Create(() => SyncAirportConditionsToChinese(markUnsaved: true));
         SaveNotamsTextCommand = ReactiveCommand.Create(HandleSaveNotamsText);
+        ToggleNotamsLanguageCommand = ReactiveCommand.Create(() =>
+        {
+            IsEditingEnglishNotams = !IsEditingEnglishNotams;
+        });
+        TranslateNotamsToEnglishCommand = ReactiveCommand.Create(() => SyncNotamsToEnglish(markUnsaved: true));
+        TranslateNotamsToChineseCommand = ReactiveCommand.Create(() => SyncNotamsToChinese(markUnsaved: true));
 
         var canRefreshAtis = this.WhenAnyValue(
             x => x.IsSandboxPlaybackActive,
@@ -168,9 +189,39 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
     public ReactiveCommand<Unit, Unit> SaveAirportConditionsTextCommand { get; }
 
     /// <summary>
+    /// Gets the command that toggles between the Chinese and English airport conditions views.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleAirportConditionsLanguageCommand { get; }
+
+    /// <summary>
+    /// Gets the command that translates Chinese airport conditions into English.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> TranslateAirportConditionsToEnglishCommand { get; }
+
+    /// <summary>
+    /// Gets the command that translates English airport conditions into Chinese.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> TranslateAirportConditionsToChineseCommand { get; }
+
+    /// <summary>
     /// Gets the command used to save the NOTAMs text.
     /// </summary>
     public ReactiveCommand<Unit, Unit> SaveNotamsTextCommand { get; }
+
+    /// <summary>
+    /// Gets the command that toggles between the Chinese and English NOTAM views.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleNotamsLanguageCommand { get; }
+
+    /// <summary>
+    /// Gets the command that translates Chinese NOTAMs into English.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> TranslateNotamsToEnglishCommand { get; }
+
+    /// <summary>
+    /// Gets the command that translates English NOTAMs into Chinese.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> TranslateNotamsToChineseCommand { get; }
 
     /// <summary>
     /// Gets the command used to refresh the sandbox ATIS.
@@ -224,7 +275,66 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
     public AtisStation? SelectedStation
     {
         get => _selectedStation;
-        set => this.RaiseAndSetIfChanged(ref _selectedStation, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _selectedStation, value);
+            if (_selectedStation?.UseChineseAtis != true)
+            {
+                IsEditingEnglishAirportConditions = false;
+                IsEditingEnglishNotams = false;
+            }
+
+            this.RaisePropertyChanged(nameof(UseChineseAtis));
+            this.RaisePropertyChanged(nameof(ShowChineseAirportConditions));
+            this.RaisePropertyChanged(nameof(ShowEnglishAirportConditions));
+            this.RaisePropertyChanged(nameof(ShowChineseNotams));
+            this.RaisePropertyChanged(nameof(ShowEnglishNotams));
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether bilingual Chinese/English ATIS is enabled for the selected station.
+    /// </summary>
+    public bool UseChineseAtis => SelectedStation?.UseChineseAtis == true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the airport conditions box currently shows the English editor.
+    /// </summary>
+    public bool IsEditingEnglishAirportConditions
+    {
+        get => _isEditingEnglishAirportConditions;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isEditingEnglishAirportConditions, value);
+            this.RaisePropertyChanged(nameof(ShowChineseAirportConditions));
+            this.RaisePropertyChanged(nameof(ShowEnglishAirportConditions));
+            this.RaisePropertyChanged(nameof(AirportConditionsLanguageToggleText));
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the primary (Chinese in bilingual mode) airport conditions editor is visible.
+    /// </summary>
+    public bool ShowChineseAirportConditions => !UseChineseAtis || !IsEditingEnglishAirportConditions;
+
+    /// <summary>
+    /// Gets a value indicating whether the English airport conditions editor is visible.
+    /// </summary>
+    public bool ShowEnglishAirportConditions => UseChineseAtis && IsEditingEnglishAirportConditions;
+
+    /// <summary>
+    /// Gets the label for the airport conditions Chinese/English view toggle button.
+    /// </summary>
+    public string AirportConditionsLanguageToggleText =>
+        IsEditingEnglishAirportConditions ? "英文 ⇄ 切中文" : "中文 ⇄ 切英文";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether edits to Chinese or English airport conditions automatically translate to the other side.
+    /// </summary>
+    public bool AutoTranslateAirportConditions
+    {
+        get => _autoTranslateAirportConditions;
+        set => this.RaiseAndSetIfChanged(ref _autoTranslateAirportConditions, value);
     }
 
     /// <summary>
@@ -269,9 +379,58 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
     }
 
     /// <summary>
+    /// Gets or sets the English airport conditions text document when bilingual ATIS is enabled.
+    /// </summary>
+    public TextDocument? EnglishAirportConditionsTextDocument
+    {
+        get => _englishAirportConditionsTextDocument;
+        set => this.RaiseAndSetIfChanged(ref _englishAirportConditionsTextDocument, value);
+    }
+
+    /// <summary>
     /// Gets the free-text representation of the NOTAMs from the text document.
     /// </summary>
     public string? NotamsFreeText => _notamsTextDocument?.Text;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the NOTAMs box currently shows the English editor.
+    /// </summary>
+    public bool IsEditingEnglishNotams
+    {
+        get => _isEditingEnglishNotams;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isEditingEnglishNotams, value);
+            this.RaisePropertyChanged(nameof(ShowChineseNotams));
+            this.RaisePropertyChanged(nameof(ShowEnglishNotams));
+            this.RaisePropertyChanged(nameof(NotamsLanguageToggleText));
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the primary (Chinese in bilingual mode) NOTAMs editor is visible.
+    /// </summary>
+    public bool ShowChineseNotams => !UseChineseAtis || !IsEditingEnglishNotams;
+
+    /// <summary>
+    /// Gets a value indicating whether the English NOTAMs editor is visible.
+    /// </summary>
+    public bool ShowEnglishNotams => UseChineseAtis && IsEditingEnglishNotams;
+
+    /// <summary>
+    /// Gets the label for the NOTAMs Chinese/English view toggle button.
+    /// </summary>
+    public string NotamsLanguageToggleText =>
+        IsEditingEnglishNotams ? "英文 ⇄ 切中文" : "中文 ⇄ 切英文";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether edits to Chinese or English NOTAMs automatically translate to the other side.
+    /// </summary>
+    public bool AutoTranslateNotams
+    {
+        get => _autoTranslateNotams;
+        set => this.RaiseAndSetIfChanged(ref _autoTranslateNotams, value);
+    }
 
     /// <summary>
     /// Gets or sets the NOTAMs text document.
@@ -280,6 +439,15 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
     {
         get => _notamsTextDocument;
         set => this.RaiseAndSetIfChanged(ref _notamsTextDocument, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the English NOTAMs text document when bilingual ATIS is enabled.
+    /// </summary>
+    public TextDocument? EnglishNotamsTextDocument
+    {
+        get => _englishNotamsTextDocument;
+        set => this.RaiseAndSetIfChanged(ref _englishNotamsTextDocument, value);
     }
 
     /// <summary>
@@ -405,6 +573,233 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
         }
     }
 
+    /// <summary>
+    /// Notifies bindings that the station's bilingual ATIS setting has changed.
+    /// </summary>
+    public void NotifyUseChineseAtisChanged()
+    {
+        if (!UseChineseAtis)
+        {
+            IsEditingEnglishAirportConditions = false;
+            IsEditingEnglishNotams = false;
+        }
+
+        this.RaisePropertyChanged(nameof(UseChineseAtis));
+        this.RaisePropertyChanged(nameof(ShowChineseAirportConditions));
+        this.RaisePropertyChanged(nameof(ShowEnglishAirportConditions));
+        this.RaisePropertyChanged(nameof(ShowChineseNotams));
+        this.RaisePropertyChanged(nameof(ShowEnglishNotams));
+        if (SelectedPreset != null)
+        {
+            PopulateAirportConditions();
+            PopulateNotams();
+        }
+    }
+
+    /// <summary>
+    /// Handles a user edit in the primary (Chinese in bilingual mode) airport conditions editor.
+    /// </summary>
+    public void OnChineseAirportConditionsEdited()
+    {
+        if (_isSyncingAirportConditions || SelectedPreset == null)
+            return;
+
+        if (UseChineseAtis && AutoTranslateAirportConditions)
+        {
+            SyncAirportConditionsToEnglish(markUnsaved: false);
+        }
+
+        UpdateHasUnsavedAirportConditions();
+    }
+
+    /// <summary>
+    /// Handles a user edit in the English airport conditions editor.
+    /// </summary>
+    public void OnEnglishAirportConditionsEdited()
+    {
+        if (_isSyncingAirportConditions || SelectedPreset == null)
+            return;
+
+        // Keep auto-translate one-way (Chinese -> English) so unrecognized English edits never overwrite manual Chinese text.
+        UpdateHasUnsavedAirportConditions();
+    }
+
+    /// <summary>
+    /// Handles a user edit in the primary (Chinese in bilingual mode) NOTAMs editor.
+    /// </summary>
+    public void OnChineseNotamsEdited()
+    {
+        if (_isSyncingNotams || SelectedPreset == null)
+            return;
+
+        if (UseChineseAtis && AutoTranslateNotams)
+        {
+            SyncNotamsToEnglish(markUnsaved: false);
+        }
+
+        UpdateHasUnsavedNotams();
+    }
+
+    /// <summary>
+    /// Handles a user edit in the English NOTAMs editor.
+    /// </summary>
+    public void OnEnglishNotamsEdited()
+    {
+        if (_isSyncingNotams || SelectedPreset == null)
+            return;
+
+        // Keep auto-translate one-way (Chinese -> English) so unrecognized English edits never overwrite manual Chinese text.
+        UpdateHasUnsavedNotams();
+    }
+
+    private static string GetFreeText(TextDocument? document, TextSegmentCollection<TextSegment> readOnlySegments)
+    {
+        var readonlySegment = readOnlySegments.FirstSegment;
+        if (readonlySegment != null && document != null)
+        {
+            return (readonlySegment.StartOffset > 0
+                ? document.Text[..readonlySegment.StartOffset]
+                : document.Text[readonlySegment.Length..]).Trim();
+        }
+
+        return document?.Text?.Trim() ?? string.Empty;
+    }
+
+    private static void SetFreeText(TextDocument? document, TextSegmentCollection<TextSegment> readOnlySegments, string text)
+    {
+        if (document == null)
+            return;
+
+        var readonlySegment = readOnlySegments.FirstSegment;
+        if (readonlySegment == null)
+        {
+            document.Text = text;
+            return;
+        }
+
+        if (readonlySegment.StartOffset > 0)
+        {
+            var suffix = string.IsNullOrEmpty(text) ? string.Empty : text + " ";
+            document.Replace(0, readonlySegment.StartOffset, suffix);
+        }
+        else
+        {
+            var freeLength = document.TextLength - readonlySegment.Length;
+            document.Replace(readonlySegment.Length, freeLength, text);
+        }
+    }
+
+    private static bool SyncToEnglish(ref bool isSyncing, TextDocument? zhDoc, TextSegmentCollection<TextSegment> readOnlySegments, TextDocument? enDoc)
+    {
+        if (isSyncing || enDoc == null)
+            return false;
+
+        isSyncing = true;
+        try
+        {
+            var translated = AirportConditionsTranslator.TranslateToEnglish(GetFreeText(zhDoc, readOnlySegments));
+            if (string.Equals(enDoc.Text, translated, StringComparison.Ordinal))
+                return false;
+
+            enDoc.Text = translated;
+            return true;
+        }
+        finally
+        {
+            isSyncing = false;
+        }
+    }
+
+    private static bool SyncToChinese(ref bool isSyncing, TextDocument? zhDoc, TextSegmentCollection<TextSegment> readOnlySegments, TextDocument? enDoc)
+    {
+        if (isSyncing || enDoc == null)
+            return false;
+
+        isSyncing = true;
+        try
+        {
+            var translated = AirportConditionsTranslator.TranslateToChinese(enDoc.Text);
+            if (string.Equals(GetFreeText(zhDoc, readOnlySegments), translated, StringComparison.Ordinal))
+                return false;
+
+            SetFreeText(zhDoc, readOnlySegments, translated);
+            return true;
+        }
+        finally
+        {
+            isSyncing = false;
+        }
+    }
+
+    private string GetAirportConditionsFreeText() =>
+        GetFreeText(AirportConditionsTextDocument, ReadOnlyAirportConditions);
+
+    private void SyncAirportConditionsToEnglish(bool markUnsaved)
+    {
+        if (SyncToEnglish(ref _isSyncingAirportConditions, AirportConditionsTextDocument, ReadOnlyAirportConditions, EnglishAirportConditionsTextDocument) && markUnsaved)
+        {
+            UpdateHasUnsavedAirportConditions();
+        }
+    }
+
+    private void SyncAirportConditionsToChinese(bool markUnsaved)
+    {
+        if (SyncToChinese(ref _isSyncingAirportConditions, AirportConditionsTextDocument, ReadOnlyAirportConditions, EnglishAirportConditionsTextDocument) && markUnsaved)
+        {
+            UpdateHasUnsavedAirportConditions();
+        }
+    }
+
+    private void SyncNotamsToEnglish(bool markUnsaved)
+    {
+        if (SyncToEnglish(ref _isSyncingNotams, NotamsTextDocument, ReadOnlyNotams, EnglishNotamsTextDocument) && markUnsaved)
+        {
+            UpdateHasUnsavedNotams();
+        }
+    }
+
+    private void SyncNotamsToChinese(bool markUnsaved)
+    {
+        if (SyncToChinese(ref _isSyncingNotams, NotamsTextDocument, ReadOnlyNotams, EnglishNotamsTextDocument) && markUnsaved)
+        {
+            UpdateHasUnsavedNotams();
+        }
+    }
+
+    private void UpdateHasUnsavedNotams()
+    {
+        if (SelectedPreset == null)
+            return;
+
+        var zhChanged = !string.Equals(
+            SelectedPreset.Notams?.TrimEnd() ?? "",
+            GetFreeText(NotamsTextDocument, ReadOnlyNotams).TrimEnd(),
+            StringComparison.OrdinalIgnoreCase);
+        var enChanged = UseChineseAtis && !string.Equals(
+            SelectedPreset.EnglishNotams?.TrimEnd() ?? "",
+            EnglishNotamsTextDocument?.Text?.TrimEnd() ?? "",
+            StringComparison.OrdinalIgnoreCase);
+
+        HasUnsavedNotams = zhChanged || enChanged;
+    }
+
+    private void UpdateHasUnsavedAirportConditions()
+    {
+        if (SelectedPreset == null)
+            return;
+
+        var zhChanged = !string.Equals(
+            SelectedPreset.AirportConditions?.TrimEnd() ?? "",
+            GetAirportConditionsFreeText().TrimEnd(),
+            StringComparison.OrdinalIgnoreCase);
+        var enChanged = UseChineseAtis && !string.Equals(
+            SelectedPreset.EnglishAirportConditions?.TrimEnd() ?? "",
+            EnglishAirportConditionsTextDocument?.Text?.TrimEnd() ?? "",
+            StringComparison.OrdinalIgnoreCase);
+
+        HasUnsavedAirportConditions = zhChanged || enChanged;
+    }
+
     private void HandleAtisStationChanged(AtisStation? station)
     {
         if (station == null)
@@ -424,9 +819,19 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
             AirportConditionsTextDocument.Text = "";
         }
 
+        if (EnglishAirportConditionsTextDocument != null)
+        {
+            EnglishAirportConditionsTextDocument.Text = "";
+        }
+
         if (NotamsTextDocument != null)
         {
             NotamsTextDocument.Text = "";
+        }
+
+        if (EnglishNotamsTextDocument != null)
+        {
+            EnglishNotamsTextDocument.Text = "";
         }
 
         IsSandboxPlaybackActive = false;
@@ -510,8 +915,12 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
                     decodedMetar, _cancellationToken.Token);
                 AtisBuilderVoiceResponse = await _atisBuilder.BuildVoiceAtis(SelectedStation, preset,
                     randomLetter, decodedMetar, _cancellationToken.Token, true);
-                TextAtisTextDocument.Text = textAtis?.ToUpperInvariant() ?? "";
-                VoiceAtisTextDocument.Text = AtisBuilderVoiceResponse.SpokenText?.ToUpperInvariant() ?? "";
+                TextAtisTextDocument.Text = SelectedStation.UseChineseAtis
+                    ? textAtis ?? ""
+                    : textAtis?.ToUpperInvariant() ?? "";
+                VoiceAtisTextDocument.Text = SelectedStation.UseChineseAtis
+                    ? AtisBuilderVoiceResponse.SpokenText ?? ""
+                    : AtisBuilderVoiceResponse.SpokenText?.ToUpperInvariant() ?? "";
             }
         }
         catch (Exception ex)
@@ -582,21 +991,11 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
         if (SelectedPreset == null)
             return;
 
-        string? freeText;
-
-        var readonlySegment = ReadOnlyNotams.FirstSegment;
-        if (readonlySegment != null)
+        SelectedPreset.Notams = GetFreeText(NotamsTextDocument, ReadOnlyNotams);
+        if (UseChineseAtis)
         {
-            freeText = readonlySegment.StartOffset > 0
-                ? NotamsTextDocument?.Text[..readonlySegment.StartOffset]
-                : NotamsTextDocument?.Text[readonlySegment.Length..];
+            SelectedPreset.EnglishNotams = EnglishNotamsTextDocument?.Text?.Trim();
         }
-        else
-        {
-            freeText = NotamsTextDocument?.Text;
-        }
-
-        SelectedPreset.Notams = freeText?.Trim();
 
         if (_sessionManager.CurrentProfile != null)
             _profileRepository.Save(_sessionManager.CurrentProfile);
@@ -668,21 +1067,11 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
         if (SelectedPreset == null)
             return;
 
-        string? freeText;
-
-        var readonlySegment = ReadOnlyAirportConditions.FirstSegment;
-        if (readonlySegment != null)
+        SelectedPreset.AirportConditions = GetAirportConditionsFreeText();
+        if (UseChineseAtis)
         {
-            freeText = readonlySegment.StartOffset > 0
-                ? AirportConditionsTextDocument?.Text[..readonlySegment.StartOffset]
-                : AirportConditionsTextDocument?.Text[readonlySegment.Length..];
+            SelectedPreset.EnglishAirportConditions = EnglishAirportConditionsTextDocument?.Text?.Trim();
         }
-        else
-        {
-            freeText = AirportConditionsTextDocument?.Text;
-        }
-
-        SelectedPreset.AirportConditions = freeText?.Trim();
 
         if (_sessionManager.CurrentProfile != null)
             _profileRepository.Save(_sessionManager.CurrentProfile);
@@ -898,6 +1287,20 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
                 });
             }
         }
+
+        if (UseChineseAtis && EnglishNotamsTextDocument != null &&
+            (presetChanged || string.IsNullOrEmpty(EnglishNotamsTextDocument.Text)))
+        {
+            _isSyncingNotams = true;
+            try
+            {
+                EnglishNotamsTextDocument.Text = SelectedPreset.EnglishNotams ?? string.Empty;
+            }
+            finally
+            {
+                _isSyncingNotams = false;
+            }
+        }
     }
 
     private void PopulateAirportConditions(bool presetChanged = false)
@@ -990,6 +1393,20 @@ public class SandboxViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
                 {
                     StartOffset = _airportConditionsFreeTextOffset, Length = staticDefinitionsString.Length
                 });
+            }
+        }
+
+        if (UseChineseAtis && EnglishAirportConditionsTextDocument != null &&
+            (presetChanged || string.IsNullOrEmpty(EnglishAirportConditionsTextDocument.Text)))
+        {
+            _isSyncingAirportConditions = true;
+            try
+            {
+                EnglishAirportConditionsTextDocument.Text = SelectedPreset.EnglishAirportConditions ?? string.Empty;
+            }
+            finally
+            {
+                _isSyncingAirportConditions = false;
             }
         }
     }

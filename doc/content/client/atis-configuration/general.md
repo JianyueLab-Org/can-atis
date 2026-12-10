@@ -9,14 +9,23 @@
 | Frequency | VHF 频率，以 MHz 输入，例如 `127.800` |
 | ATIS Type | Combined → `XXXX_ATIS`；Departure → `XXXX_D_ATIS`；Arrival → `XXXX_A_ATIS` |
 | Code Range | 字母范围，可将离场设为 A–N、进场设为 M–Z |
-| Text to Speech | 在线合成；CAN 公共 TTS 后端尚未配置，能看到音色不代表可用 |
+| Text to Speech | 在线 CAN TTS 合成，或在 Windows 上选用 `Windows: ` 开头的本地 SAPI 离线语音（支持中文等系统已安装语言） |
 | Voice Recorded | 人工录音 |
 | Speech Rate | TTS 语速 120–240 WPM，步进 10，默认 180；不控制录音或 WAV 拼接 |
 | WAV Voice Pack | 选择本地语音包拼接播报 |
+| 中英双语 ATIS | 启用中国民航中英双语通播（先中文后英文）；已有席位切换时会弹窗确认是否替换/恢复格式 |
 | Use decimal terminology | 小数点读作 DECIMAL，而不是 POINT |
 | Randomize ATIS letter on connect | 在配置范围内随机选择初始字母；同步真实字母时忽略 |
 
 原版 `Default` 音色类似 FAA D-ATIS，但该模型不随 CAN 客户端分发。语音服务状态见[FAQ](../../faq.md)。
+
+## 中英双语 ATIS
+
+新建席位时勾选 **中英双语 ATIS** 会套用符合 **MH/T 4034—2012** 通播顺序与 **MH/T 4014** 无线电通话用语的中文默认格式（`ChineseAtisFormat`，如 `0`/`1`/`2`/`7` 逐位读作 `洞`/`幺`/`两`/`拐`、`{1200}` 按整百/整千读作「一千二百」、中文气象解码等）。在已有席位上勾选或取消该选项并保存/应用时，会弹窗确认是否替换默认格式或恢复此前自动备份的原语言格式；选择「否」会保留当前格式设置。
+
+- **播报顺序与传输**：始终先播报中文、再播报英文；合成语音两段之间自动插入 1 秒 48 kHz 单声道静音，FSD 文字以换行分隔并按 UTF-8 每行不超过 64 字符自动折行（纯英文多行文本保留原有换行）。
+- **音色路由**：选择 `Windows: ` 本地中文语音时，中文半段使用该语音，英文半段自动选择系统已安装的 Windows 英文 SAPI 语音；选择 CAN TTS 语音时，勾选双语会保留该音色用于英文半段，中文半段自动切换至系统已安装的 Windows 中文 SAPI 语音。若未安装 Windows 中文 SAPI 语音、运行在非 Windows 平台，或选择了 WAV 语音包，将直接报错提示，不会回退到英文音色或把中文交给英文引擎。
+- **配合使用**：在[预设与模板](presets.md)可分别编辑英文与中文模板；在[机场运行情况](../airport-conditions.md)、[航行通告](../notams.md)及[沙盒测试](sandbox.md)可通过标题栏按钮切换中英文、按需开启中→英单向自动翻译或手动触发双向翻译。
 
 ## IDS Endpoint
 

@@ -66,8 +66,20 @@ public class CloudNode : BaseNode<CloudLayer>
         };
     }
 
-    private static string AmountToSpoken(CloudLayer.CloudAmount amount)
+    private static string AmountToSpoken(CloudLayer.CloudAmount amount, bool useChinese)
     {
+        if (useChinese)
+        {
+            return amount switch
+            {
+                CloudLayer.CloudAmount.Few => "少云",
+                CloudLayer.CloudAmount.Scattered => "疏云",
+                CloudLayer.CloudAmount.Broken => "多云",
+                CloudLayer.CloudAmount.Overcast => "满天云",
+                _ => "",
+            };
+        }
+
         return amount switch
         {
             CloudLayer.CloudAmount.Few => "few",
@@ -127,16 +139,18 @@ public class CloudNode : BaseNode<CloudLayer>
 
         if (voiceTemplate != null)
         {
+            var joiner = Station.UseChineseAtis ? "，" : ", ";
             VoiceAtis = voiceAtis.Count > 0
-                ? Regex.Replace(voiceTemplate, "{clouds}", string.Join(", ", voiceAtis).Trim(',').Trim(' '),
+                ? Regex.Replace(voiceTemplate, "{clouds}", string.Join(joiner, voiceAtis).Trim(',', '，', ' '),
                     RegexOptions.IgnoreCase)
                 : string.Empty;
         }
 
         if (textTemplate != null)
         {
+            var joiner = Station.UseChineseAtis ? "，" : " ";
             TextAtis = textAtis.Count > 0
-                ? Regex.Replace(textTemplate, "{clouds}", string.Join(" ", textAtis).Trim(' '),
+                ? Regex.Replace(textTemplate, "{clouds}", string.Join(joiner, textAtis).Trim(' ', '，'),
                     RegexOptions.IgnoreCase)
                 : string.Empty;
         }
@@ -161,7 +175,8 @@ public class CloudNode : BaseNode<CloudLayer>
 
         if (UsesUndeterminedTemplate(layer) && Station.AtisFormat.Clouds.Types.TryGetValue("UND", out var undText))
         {
-            template = Regex.Replace(undText.Text, "{amount}", AmountToString(layer.Amount), RegexOptions.IgnoreCase);
+            var amountText = Station.UseChineseAtis ? AmountToSpoken(layer.Amount, true) : AmountToString(layer.Amount);
+            template = Regex.Replace(undText.Text, "{amount}", amountText, RegexOptions.IgnoreCase);
         }
 
         if (layer.BaseHeight == null)
@@ -193,13 +208,14 @@ public class CloudNode : BaseNode<CloudLayer>
 
                     var padded = height.ToString(new string('0', minDigits));
                     return VariableFormatter.Apply(
-                        padded, height.ToString(), Station.AtisFormat.Clouds.AltitudeFormat.Text, true);
+                        padded, height.ToString(), Station.AtisFormat.Clouds.AltitudeFormat.Text, true,
+                        useChinese: Station.UseChineseAtis);
                 },
                 RegexOptions.IgnoreCase
             );
         }
 
-        template = ReplaceFeet(template, layer, "feet");
+        template = ReplaceFeet(template, layer, Station.UseChineseAtis ? "英尺" : "feet");
 
         template = layer.Type != CloudLayer.CloudType.None
             ? Regex.Replace(template, "{convective}", ConvectiveText(layer.Type), RegexOptions.IgnoreCase)
@@ -229,35 +245,49 @@ public class CloudNode : BaseNode<CloudLayer>
 
         if (UsesUndeterminedTemplate(layer) && Station.AtisFormat.Clouds.Types.TryGetValue("UND", out var undVoice))
         {
-            template = Regex.Replace(undVoice.Voice, "{amount}", AmountToSpoken(layer.Amount), RegexOptions.IgnoreCase);
+            template = Regex.Replace(undVoice.Voice, "{amount}", AmountToSpoken(layer.Amount, Station.UseChineseAtis), RegexOptions.IgnoreCase);
         }
 
         if (layer.BaseHeight == null)
         {
             template = Regex.Replace(template, "{altitude}",
-                $" {GetUndeterminedLayer(layer).Voice} ", RegexOptions.IgnoreCase);
+                Station.UseChineseAtis
+                    ? GetUndeterminedLayer(layer).Voice
+                    : $" {GetUndeterminedLayer(layer).Voice} ", RegexOptions.IgnoreCase);
         }
         else
         {
             var height = (int)layer.BaseHeight.ActualValue;
             height *= Station.AtisFormat.Clouds.ConvertToMetric ? 30 : 100;
-            var altitudeWords = Station.AtisFormat.Clouds.ConvertToMetric && height < 1000
-                ? height.ToGroupForm()
-                : height.ToWordString();
+            var altitudeWords = Station.UseChineseAtis
+                ? height.ToChineseGroupForm()
+                : Station.AtisFormat.Clouds.ConvertToMetric && height < 1000
+                    ? height.ToGroupForm()
+                    : height.ToWordString();
             var altitudeVoice = VariableFormatter.Apply(
-                altitudeWords, height.ToString(), Station.AtisFormat.Clouds.AltitudeFormat.Voice);
+                altitudeWords, height.ToString(), Station.AtisFormat.Clouds.AltitudeFormat.Voice,
+                useChinese: Station.UseChineseAtis);
             template = Regex.Replace(template, "{altitude}",
-                _ => Station.AtisFormat.Clouds.ConvertToMetric
-                    ? $" {altitudeVoice} " + " meters "
-                    : $" {altitudeVoice} ", RegexOptions.IgnoreCase);
+                _ => Station.UseChineseAtis
+                    ? (Station.AtisFormat.Clouds.ConvertToMetric ? $"{altitudeVoice}米" : altitudeVoice)
+                    : Station.AtisFormat.Clouds.ConvertToMetric
+                        ? $" {altitudeVoice} " + " meters "
+                        : $" {altitudeVoice} ", RegexOptions.IgnoreCase);
         }
 
-        template = ReplaceFeet(template, layer, "feet");
+        template = ReplaceFeet(template, layer, Station.UseChineseAtis ? "英尺" : "feet");
 
         template = Regex.Replace(template, "{convective}",
             layer.Type != CloudLayer.CloudType.None
                 ? Station.AtisFormat.Clouds.ConvectiveTypes.GetValueOrDefault(TypeToString(layer.Type), "")
                 : "", RegexOptions.IgnoreCase);
+
+        if (Station.UseChineseAtis)
+        {
+            return Station.AtisFormat.Clouds.IdentifyCeilingLayer && layer == ceiling
+                ? "云幕" + template.Trim()
+                : template.Trim();
+        }
 
         return Station.AtisFormat.Clouds.IdentifyCeilingLayer && layer == ceiling
             ? "ceiling " + template.Trim().ToUpperInvariant()

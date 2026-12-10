@@ -4,6 +4,14 @@
 
 变量可写为 `[WX]` 或 `$WX`。在文字 ATIS 中使用 `[WX:VOX]` / `$WX:VOX` 可插入语音展开文本。
 
+## 中英文双模板
+
+模板区域左右并排显示 **ATIS Template:**（英文）与 **中文 ATIS Template:**（对应配置字段 `chineseTemplate`），共用下方的模板变量按钮（点击后插入当前聚焦的编辑器）；中文模板框不强制转大写。
+
+- 开启 **中英双语 ATIS** 且填写了 **中文 ATIS Template:** 时，中文半段使用中文模板，英文半段使用 **ATIS Template:**（英文模板留空时回退为内置伴随英文模板）。
+- **中文 ATIS Template:** 留空时沿用旧版单模板兼容逻辑。
+- 在双语席位新建预设时，英文默认按 MH/T 4034—2012 顺序预填 `[FACILITY] INFORMATION [ATIS_CODE], [TIME]. [ARPT_COND] [WX]. [TL] [NOTAMS]`，中文预填 `[FACILITY]情报通播[ATIS_CODE]，[TIME]。[ARPT_COND]。[WX]。[TL]。[NOTAMS]。`。
+
 ## 模板变量
 
 | 变量及别名 | 含义 |

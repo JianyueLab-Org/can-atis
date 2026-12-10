@@ -18,6 +18,7 @@ namespace CanAtis.Profiles.Models;
 public class AtisStation : ReactiveObject
 {
     private List<ContractionMeta> _contractionMetas = [];
+    private bool _useChineseAtis;
 
     /// <summary>
     /// Gets or sets the unique identifier of the ATIS station.
@@ -102,6 +103,22 @@ public class AtisStation : ReactiveObject
     public bool RandomizeAtisLetterOnConnect { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether this station uses Chinese ATIS formatting and voice rules
+    /// (MH/T 4034-2012 &amp; MH/T 4014).
+    /// </summary>
+    public bool UseChineseAtis
+    {
+        get => _useChineseAtis;
+        set => this.RaiseAndSetIfChanged(ref _useChineseAtis, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a backup of the formatting and separators from the previously active language when switching bilingual mode.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AtisFormat.LanguageFormatSnapshot? PreviousLanguageFormat { get; set; }
+
+    /// <summary>
     /// Gets or sets the metadata related to the ATIS voice configuration.
     /// </summary>
     public AtisVoiceMeta AtisVoice { get; set; } = new();
@@ -174,6 +191,9 @@ public class AtisStation : ReactiveObject
     /// </summary>
     [JsonIgnore]
     public bool IsFaaAtis => Identifier.StartsWith('K') || Identifier.StartsWith('P');
+
+    [JsonIgnore]
+    internal bool IsCompanionEnglish { get; set; }
 
     /// <summary>
     /// Gets or sets the textual broadcast content of the ATIS station.
@@ -283,6 +303,8 @@ public class AtisStation : ReactiveObject
             CustomMetarUrl = CustomMetarUrl,
             UseDecimalTerminology = UseDecimalTerminology,
             RandomizeAtisLetterOnConnect = RandomizeAtisLetterOnConnect,
+            UseChineseAtis = UseChineseAtis,
+            PreviousLanguageFormat = PreviousLanguageFormat?.Clone(),
             AtisVoice = AtisVoice.Clone(),
             Presets = Presets.Select(x => x.Clone()).ToList(),
             Contractions = Contractions.Select(x => x.Clone()).ToList(),
