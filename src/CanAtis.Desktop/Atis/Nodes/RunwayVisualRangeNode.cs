@@ -88,7 +88,13 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                 _ => ""
             };
 
+            var isFeet = match.Groups[7].Success;
             string FormatDist(int value) => useChinese ? value.ToChineseGroupForm() : value.ToGroupForm();
+            string FormatPhrase(string key, string? value = null, string? min = null, string? max = null)
+            {
+                var phrase = Fill(format.GetVoicePhrase(key), value: value, min: min, max: max);
+                return useChinese && isFeet ? phrase.Replace("米", "英尺") : phrase;
+            }
 
             switch (match.Groups[5].Value)
             {
@@ -97,8 +103,8 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                     var minVis = int.Parse(match.Groups[4].Value);
                     var maxVis = int.Parse(match.Groups[6].Value);
 
-                    result.Add(Fill(
-                        format.GetVoicePhrase(match.Groups[3].Value == "M" ? "Variable, less than" : "Variable"),
+                    result.Add(FormatPhrase(
+                        match.Groups[3].Value == "M" ? "Variable, less than" : "Variable",
                         min: FormatDist(minVis),
                         max: FormatDist(maxVis)));
                     break;
@@ -109,10 +115,10 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                     var minVis = int.Parse(match.Groups[4].Value);
                     var maxVis = int.Parse(match.Groups[6].Value);
 
-                    result.Add(Fill(
-                        format.GetVoicePhrase(match.Groups[3].Value == "M"
+                    result.Add(FormatPhrase(
+                        match.Groups[3].Value == "M"
                             ? "Variable, less than to greater than"
-                            : "Variable to greater than"),
+                            : "Variable to greater than",
                         min: FormatDist(minVis),
                         max: FormatDist(maxVis)));
                     break;
@@ -125,13 +131,13 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                     switch (match.Groups[3].Value)
                     {
                         case "M":
-                            result.Add(Fill(format.GetVoicePhrase("Less than"), value: FormatDist(vis)));
+                            result.Add(FormatPhrase("Less than", value: FormatDist(vis)));
                             break;
                         case "P":
-                            result.Add(Fill(format.GetVoicePhrase("More than"), value: FormatDist(vis)));
+                            result.Add(FormatPhrase("More than", value: FormatDist(vis)));
                             break;
                         default:
-                            result.Add(useChinese ? $"{FormatDist(vis)}米" : FormatDist(vis));
+                            result.Add(useChinese ? $"{FormatDist(vis)}{(isFeet ? "英尺" : "米")}" : FormatDist(vis));
                             break;
                     }
 

@@ -531,6 +531,9 @@ public class AtisBuilder : IAtisBuilder
             englishStation.NotamsSeparator = StaticDefinitionJoiner.DefaultSeparator;
         }
 
+        TranslateChineseDefinitions(englishStation.AirportConditionDefinitions);
+        TranslateChineseDefinitions(englishStation.NotamDefinitions);
+
         var hasChineseTemplate = !string.IsNullOrWhiteSpace(preset.ChineseTemplate);
         var includeClosing = station.AtisFormat.ClosingStatement.AutoIncludeClosingStatement ||
                              AtisPreset.ContainsClosingVariable(GetEffectiveTemplate(station, preset));
@@ -552,6 +555,20 @@ public class AtisBuilder : IAtisBuilder
         };
 
         return (englishStation, englishPreset);
+    }
+
+    private static void TranslateChineseDefinitions(List<StaticDefinition> definitions)
+    {
+        foreach (var definition in definitions)
+        {
+            if (!definition.Text.Any(c => c is >= '\u4e00' and <= '\u9fff'))
+                continue;
+
+            var translated = AirportConditionsTranslator.TranslateToEnglish(definition.Text);
+            definition.Text = definition.Text.TrimEnd() is [.., '.' or '。']
+                ? translated
+                : translated.TrimEnd('.');
+        }
     }
 
     private async Task<byte[]?> SynthesizeBilingualAudio(string zhText, string enText, AtisStation zhStation,
@@ -1047,7 +1064,7 @@ public class AtisBuilder : IAtisBuilder
         // parse zulu times
         if (useChinese)
         {
-            input = Regex.Replace(input, @"([0-9]{4})Z\b",
+            input = Regex.Replace(input, @"(?<![A-Za-z0-9])([0-9]{4})Z(?![A-Za-z0-9])",
                 m => $"{m.Groups[1].Value.ToChineseSerialFormat()}UTC");
         }
         else

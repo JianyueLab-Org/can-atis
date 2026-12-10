@@ -764,6 +764,49 @@ public class ChineseAtisTests
         Assert.Equal("手写通告", sandbox.NotamsTextDocument.Text);
     }
 
+    [Fact]
+    public async Task BilingualAtis_TranslatesChineseStaticDefinitionsEmbeddedUtcTimeAndFeetRvr()
+    {
+        var station = new AtisStation { Identifier = "ZBAA", Name = "北京首都国际机场" };
+        ChineseAtisFormat.ApplyTo(station);
+        station.AtisVoice.UseTextToSpeech = false;
+        station.AirportConditionDefinitions.Add(new StaticDefinition("跑道36L关闭", 1, enabled: true));
+        station.NotamDefinitions.Add(new StaticDefinition("目视进近正在实施。", 1, enabled: true));
+
+        var preset = new AtisPreset
+        {
+            Name = "综合",
+            Template = "[FACILITY] INFO [ATIS_CODE]. [ARPT_COND]. [WX]. [NOTAMS]",
+            ChineseTemplate = "[FACILITY]情报通播[ATIS_CODE]。[ARPT_COND]。[WX]。[NOTAMS]。",
+            Notams = "预计1200Z恢复。",
+            EnglishAirportConditions = "RWY 36R IN USE",
+            EnglishNotams = "EXPECTED RESUME 1200Z",
+        };
+        var metar = new MetarDecoder().ParseNotStrict(
+            "ZBAA 091500Z 18004MPS 0800 R27/1200FT R28/M0600FT R29/1000V2000FT 10/02 Q1018");
+        var builder = new AtisBuilder(null!, new FakeNavData(), null!, new FakeMetarRepository(), null!);
+
+        var voiceParts = (await builder.BuildVoiceAtis(station, preset, 'A', metar, CancellationToken.None)).SpokenText!.Split("\n\n");
+        var textParts = (await builder.BuildTextAtis(station, preset, 'A', metar, CancellationToken.None))!.Split('\n');
+
+        // Original Chinese static definitions stay unmodified.
+        Assert.Equal("跑道36L关闭", station.AirportConditionDefinitions[0].Text);
+        Assert.Equal("目视进近正在实施。", station.NotamDefinitions[0].Text);
+
+        // Companion English translates Chinese static definitions even when English free-text overrides exist.
+        Assert.Contains("RUNWAY 36L CLOSED", textParts[1]);
+        Assert.Contains("VISUAL APPROACH IN PROGRESS.", textParts[1]);
+
+        // Embedded UTC time adjacent to Chinese text expands Z -> UTC.
+        Assert.Contains("预计幺两洞洞UTC恢复。", voiceParts[0]);
+
+        // RVR reported in feet uses 英尺 consistently across plain, bounded, and variable phrases.
+        Assert.Contains("跑道两拐跑道视程一千二百英尺", voiceParts[0]);
+        Assert.Contains("跑道两八跑道视程小于六百英尺", voiceParts[0]);
+        Assert.Contains("跑道两九跑道视程变化于一千英尺到两千英尺", voiceParts[0]);
+        Assert.DoesNotContain("米", voiceParts[0].Split("跑道两拐")[1].Split("。")[0]);
+    }
+
     private sealed class FakeTtsService : ITextToSpeechService
     {
         private int _callIndex;
