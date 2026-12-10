@@ -850,9 +850,24 @@ public class ChineseAtisTests
         Assert.Equal("Windows: Microsoft Huihui Desktop", tts.Calls[0].Voice);
         Assert.Equal("Huge Harry", tts.Calls[1].Voice);
 
-        // Switching to a station without an explicit English voice clears the previous selection.
+        // Switching to a station without an explicit English voice resets to the selectable automatic option.
         general.AtisStationChanged.Execute(other).Subscribe();
-        Assert.Null(general.EnglishTextToSpeechVoice);
+        Assert.Equal(GeneralConfigViewModel.AutoEnglishVoiceOption, general.EnglishTextToSpeechVoice);
+        Assert.Equal(GeneralConfigViewModel.AutoEnglishVoiceOption, general.EnglishAvailableVoices[0].Name);
+
+        // Reloading the saved station, ignoring a transient null, then choosing automatic clears EnglishVoice and tracks the change.
+        general.AtisStationChanged.Execute(station).Subscribe();
+        general.EnglishTextToSpeechVoice = null;
+        Assert.Equal("Huge Harry", general.EnglishTextToSpeechVoice);
+        general.EnglishTextToSpeechVoice = GeneralConfigViewModel.AutoEnglishVoiceOption;
+        Assert.True(general.ApplyConfig(out hasErrors));
+        Assert.False(hasErrors);
+        Assert.Null(station.AtisVoice.EnglishVoice);
+
+        tts.Calls.Clear();
+        await builder.BuildVoiceAtis(station, preset, 'A', metar, CancellationToken.None);
+        Assert.Equal("Windows: Microsoft Huihui Desktop", tts.Calls[0].Voice);
+        Assert.Equal("Windows: Microsoft David Desktop", tts.Calls[1].Voice);
     }
 
     [Fact]

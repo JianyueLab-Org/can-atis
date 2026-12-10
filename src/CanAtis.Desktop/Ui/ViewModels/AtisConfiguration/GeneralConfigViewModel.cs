@@ -30,7 +30,13 @@ namespace CanAtis.Ui.ViewModels.AtisConfiguration;
 /// </summary>
 public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
 {
+    /// <summary>
+    /// Selectable option that clears the explicit English voice and restores automatic bilingual routing.
+    /// </summary>
+    public const string AutoEnglishVoiceOption = "自动选择";
+
     private static readonly int[] s_allowedSpeechRates = [120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240];
+    private static readonly VoiceMetaData s_autoEnglishVoice = new() { Id = string.Empty, Name = AutoEnglishVoiceOption };
     private readonly ChangeTracker _changeTracker = new();
     private readonly CompositeDisposable _disposables = [];
     private readonly IProfileRepository _profileRepository;
@@ -50,7 +56,7 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     private WavPackInfo? _selectedWavPack;
     private bool _refreshingWavPacks;
     private string? _textToSpeechVoice;
-    private string? _englishTextToSpeechVoice;
+    private string _englishTextToSpeechVoice = AutoEnglishVoiceOption;
     private bool _useDecimalTerminology;
     private bool _randomizeAtisLetterOnConnect;
     private bool _useChineseAtis;
@@ -282,13 +288,15 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Gets or sets the English text-to-speech voice used in bilingual Chinese/English ATIS mode.
+    /// Gets or sets the English text-to-speech voice used in bilingual Chinese/English ATIS mode,
+    /// or <see cref="AutoEnglishVoiceOption"/> to restore automatic selection.
     /// </summary>
     public string? EnglishTextToSpeechVoice
     {
         get => _englishTextToSpeechVoice;
         set
         {
+            // Transient null/empty values come from ComboBox list updates; intentional clears select AutoEnglishVoiceOption.
             if (_englishTextToSpeechVoice == value || string.IsNullOrEmpty(value))
             {
                 return;
@@ -370,8 +378,27 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     public ObservableCollection<VoiceMetaData>? AvailableVoices
     {
         get => _availableVoices;
-        set => this.RaiseAndSetIfChanged(ref _availableVoices, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _availableVoices, value);
+            EnglishAvailableVoices.Clear();
+            EnglishAvailableVoices.Add(s_autoEnglishVoice);
+            if (value != null)
+            {
+                foreach (var voice in value)
+                {
+                    EnglishAvailableVoices.Add(voice);
+                }
+            }
+
+            this.RaisePropertyChanged(nameof(EnglishTextToSpeechVoice));
+        }
     }
+
+    /// <summary>
+    /// Gets the voice options for the bilingual English TTS dropdown, led by <see cref="AutoEnglishVoiceOption"/>.
+    /// </summary>
+    public ObservableCollection<VoiceMetaData> EnglishAvailableVoices { get; } = [s_autoEnglishVoice];
 
     /// <summary>
     /// Gets the available speech rate multipliers.
@@ -423,7 +450,7 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
         UseTextToSpeech = false;
         UseWavPack = false;
         SelectedWavPack = null;
-        _englishTextToSpeechVoice = null;
+        _englishTextToSpeechVoice = AutoEnglishVoiceOption;
         this.RaisePropertyChanged(nameof(EnglishTextToSpeechVoice));
         IdsEndpoint = null;
         _changeTracker.ResetChanges();
@@ -558,9 +585,12 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
             SelectedStation.AtisVoice.Voice = TextToSpeechVoice;
         }
 
-        if (SelectedStation.AtisVoice.EnglishVoice != EnglishTextToSpeechVoice)
+        var englishVoice = string.Equals(EnglishTextToSpeechVoice, AutoEnglishVoiceOption, StringComparison.Ordinal)
+            ? null
+            : EnglishTextToSpeechVoice;
+        if (SelectedStation.AtisVoice.EnglishVoice != englishVoice)
         {
-            SelectedStation.AtisVoice.EnglishVoice = EnglishTextToSpeechVoice;
+            SelectedStation.AtisVoice.EnglishVoice = englishVoice;
         }
 
         if (SelectedStation.AtisVoice.SpeechRate != SelectedSpeechRate)
@@ -674,9 +704,12 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
             _wavPackPath = station.AtisVoice.WavPackPath;
             RefreshWavPacks();
             TextToSpeechVoice = station.AtisVoice.Voice;
-            // Assign backing field directly because the setter ignores null pushed during ComboBox list refreshes.
-            _englishTextToSpeechVoice = station.AtisVoice.EnglishVoice;
+            var englishVoice = string.IsNullOrWhiteSpace(station.AtisVoice.EnglishVoice)
+                ? AutoEnglishVoiceOption
+                : station.AtisVoice.EnglishVoice;
+            _englishTextToSpeechVoice = englishVoice;
             this.RaisePropertyChanged(nameof(EnglishTextToSpeechVoice));
+            _changeTracker.TrackChange(nameof(EnglishTextToSpeechVoice), englishVoice);
 
             // Ensure speech rate is a valid value.
             SelectedSpeechRate = s_allowedSpeechRates.Contains(station.AtisVoice.SpeechRate)
