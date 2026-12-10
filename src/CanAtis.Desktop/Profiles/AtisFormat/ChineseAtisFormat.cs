@@ -102,7 +102,7 @@ public static class ChineseAtisFormat
             Voice = "能见度{visibility}",
         };
         format.Visibility.CavokText = "CAVOK";
-        format.Visibility.CavokVoice = "CAVOK";
+        format.Visibility.CavokVoice = "CAV OK";
         format.Visibility.UnlimitedVisibilityText = "能见度10公里以上";
         format.Visibility.UnlimitedVisibilityVoice = "能见度十公里以上";
         format.Visibility.IncludeVisibilitySuffix = true;
@@ -427,6 +427,8 @@ public static class ChineseAtisFormat
 
         format.Temperature.SpeakLeadingZero = true;
         format.Dewpoint.SpeakLeadingZero = true;
+
+        format.Visibility.CavokVoice = "CAV OK";
 
         format.Altimeter.Template = new Template
         {

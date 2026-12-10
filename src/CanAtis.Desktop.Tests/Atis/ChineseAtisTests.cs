@@ -92,7 +92,7 @@ public class ChineseAtisTests
         var expectedChineseVoice =
             "北京首都国际机场情报通播INDIA，幺五洞洞UTC。" +
             "跑道独立平行离场，跑道三六左起始高度一千二百，跑道三六右起始高度一千五百，跑道洞幺起始高度九百。" +
-            "风向幺八洞度，风速洞四米每秒，风向变化幺五洞度到两幺洞度。CAVOK。" +
+            "风向幺八洞度，风速洞四米每秒，风向变化幺五洞度到两幺洞度。CAV OK。" +
             "气温负洞幺摄氏度，露点负幺三摄氏度，修正海压幺洞幺八百帕。" +
             "放行频率幺两幺点六。地面滑行时请把应答机设置在S模式。" +
             "如果需要全跑道起飞，请在申请放行许可时向管制员申请。" +
@@ -108,7 +108,7 @@ public class ChineseAtisTests
         Assert.Contains("ONE FIVE ZERO ZERO ZULU", englishVoice);
         Assert.Contains("WIND ONE EIGHT ZERO DEGREES ZERO FOUR METERS PER SECOND", englishVoice);
         Assert.Contains("WIND VARIABLE BETWEEN ONE FIVE ZERO AND TWO ONE ZERO DEGREES", englishVoice);
-        Assert.Contains("CAVOK", englishVoice);
+        Assert.Contains("CAV OK", englishVoice);
         Assert.Contains("TEMPERATURE MINUS ZERO ONE", englishVoice);
         Assert.Contains("DEWPOINT MINUS ONE THREE", englishVoice);
         Assert.Contains("QNH ONE ZERO ONE EIGHT", englishVoice);
@@ -805,6 +805,77 @@ public class ChineseAtisTests
         Assert.Contains("跑道两八跑道视程小于六百英尺", voiceParts[0]);
         Assert.Contains("跑道两九跑道视程变化于一千英尺到两千英尺", voiceParts[0]);
         Assert.DoesNotContain("米", voiceParts[0].Split("跑道两拐")[1].Split("。")[0]);
+    }
+
+    [AvaloniaFact]
+    public async Task BilingualEnglishVoice_UsesExplicitSelectionSavesAndResetsAcrossStations()
+    {
+        var tts = new FakeTtsService
+        {
+            VoiceList =
+            [
+                new VoiceMetaData { Name = "Huge Harry", Id = "huge-harry" },
+                new VoiceMetaData { Name = "Windows: Microsoft Huihui Desktop", Id = "windows:huihui" },
+                new VoiceMetaData { Name = "Windows: Microsoft David Desktop", Id = "windows:david" },
+            ],
+        };
+
+        var station = new AtisStation { Identifier = "ZBAA", Name = "北京首都国际机场", Frequency = 127600000 };
+        var other = new AtisStation { Identifier = "ZSPD", Name = "上海浦东国际机场", Frequency = 127850000 };
+        var general = new GeneralConfigViewModel(new FakeSessionManager(), null!)
+        {
+            AvailableVoices = new(tts.VoiceList),
+        };
+        general.AtisStationChanged.Execute(station).Subscribe();
+        Assert.Equal("Text to Speech", general.TextToSpeechLabel);
+
+        general.UseChineseAtis = true;
+        Assert.Equal("中文 TTS 引擎", general.TextToSpeechLabel);
+        general.TextToSpeechVoice = "Windows: Microsoft Huihui Desktop";
+        general.EnglishTextToSpeechVoice = "Huge Harry";
+        general.ApplyConfig(out var hasErrors);
+        Assert.False(hasErrors);
+        Assert.Equal("Huge Harry", station.AtisVoice.EnglishVoice);
+
+        var roundTrip = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(station, SourceGenerationContext.NewDefault.AtisStation),
+            SourceGenerationContext.NewDefault.AtisStation)!;
+        Assert.Equal("Huge Harry", roundTrip.AtisVoice.EnglishVoice);
+        Assert.DoesNotContain("englishVoice", JsonSerializer.Serialize(other, SourceGenerationContext.NewDefault.AtisStation));
+
+        var builder = new AtisBuilder(null!, new FakeNavData(), tts, new FakeMetarRepository(), null!);
+        var preset = new AtisPreset { Name = "综合", Template = ChineseAtisFormat.DefaultPresetTemplate };
+        var metar = new MetarDecoder().ParseNotStrict("ZBAA 091500Z 18004MPS CAVOK 10/02 Q1018");
+        await builder.BuildVoiceAtis(roundTrip, preset, 'A', metar, CancellationToken.None);
+        Assert.Equal("Windows: Microsoft Huihui Desktop", tts.Calls[0].Voice);
+        Assert.Equal("Huge Harry", tts.Calls[1].Voice);
+
+        // Switching to a station without an explicit English voice clears the previous selection.
+        general.AtisStationChanged.Execute(other).Subscribe();
+        Assert.Null(general.EnglishTextToSpeechVoice);
+    }
+
+    [Fact]
+    public async Task ChineseVoiceAtis_ReplacesSlashWithSpaceWhilePreservingText()
+    {
+        var station = new AtisStation { Identifier = "ZBHH", Name = "呼和浩特白塔国际机场" };
+        ChineseAtisFormat.ApplyTo(station);
+        station.AtisVoice.UseTextToSpeech = false;
+
+        var preset = new AtisPreset
+        {
+            Name = "RWY 26",
+            ChineseTemplate = "[FACILITY]，预期ILS/DME进近，备用VOR/DME进近，跑道08/26。",
+        };
+        var metar = new MetarDecoder().ParseNotStrict("ZBHH 101000Z VRB01MPS CAVOK 03/M08 Q1010");
+        var builder = new AtisBuilder(null!, new FakeNavData(), null!, new FakeMetarRepository(), null!);
+
+        var zhVoice = (await builder.BuildVoiceAtis(station, preset, 'K', metar, CancellationToken.None)).SpokenText!.Split("\n\n")[0];
+        var zhText = (await builder.BuildTextAtis(station, preset, 'K', metar, CancellationToken.None))!.Split('\n')[0];
+
+        Assert.Contains("预期ILS DME进近，备用VOR DME进近，跑道洞八、两六。", zhVoice);
+        Assert.DoesNotContain("/", zhVoice);
+        Assert.Contains("预期ILS/DME进近，备用VOR/DME进近，跑道08/26。", zhText);
     }
 
     private sealed class FakeTtsService : ITextToSpeechService

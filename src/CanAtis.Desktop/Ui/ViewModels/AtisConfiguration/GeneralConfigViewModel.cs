@@ -50,6 +50,7 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     private WavPackInfo? _selectedWavPack;
     private bool _refreshingWavPacks;
     private string? _textToSpeechVoice;
+    private string? _englishTextToSpeechVoice;
     private bool _useDecimalTerminology;
     private bool _randomizeAtisLetterOnConnect;
     private bool _useChineseAtis;
@@ -258,6 +259,11 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
     }
 
     /// <summary>
+    /// Gets the label for the primary text-to-speech radio button.
+    /// </summary>
+    public string TextToSpeechLabel => UseChineseAtis ? "中文 TTS 引擎" : "Text to Speech";
+
+    /// <summary>
     /// Gets or sets the text-to-speech voice.
     /// </summary>
     public string? TextToSpeechVoice
@@ -272,6 +278,24 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
 
             this.RaiseAndSetIfChanged(ref _textToSpeechVoice, value);
             _changeTracker.TrackChange(nameof(TextToSpeechVoice), value);
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the English text-to-speech voice used in bilingual Chinese/English ATIS mode.
+    /// </summary>
+    public string? EnglishTextToSpeechVoice
+    {
+        get => _englishTextToSpeechVoice;
+        set
+        {
+            if (_englishTextToSpeechVoice == value || string.IsNullOrEmpty(value))
+            {
+                return;
+            }
+
+            this.RaiseAndSetIfChanged(ref _englishTextToSpeechVoice, value);
+            _changeTracker.TrackChange(nameof(EnglishTextToSpeechVoice), value);
         }
     }
 
@@ -311,6 +335,7 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
         {
             var changed = _useChineseAtis != value;
             this.RaiseAndSetIfChanged(ref _useChineseAtis, value);
+            this.RaisePropertyChanged(nameof(TextToSpeechLabel));
             _changeTracker.TrackChange(nameof(UseChineseAtis), value);
 
             // Only fill a local Windows Chinese voice when unset so an explicit CAN TTS selection stays for the English half.
@@ -398,6 +423,8 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
         UseTextToSpeech = false;
         UseWavPack = false;
         SelectedWavPack = null;
+        _englishTextToSpeechVoice = null;
+        this.RaisePropertyChanged(nameof(EnglishTextToSpeechVoice));
         IdsEndpoint = null;
         _changeTracker.ResetChanges();
     }
@@ -531,6 +558,11 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
             SelectedStation.AtisVoice.Voice = TextToSpeechVoice;
         }
 
+        if (SelectedStation.AtisVoice.EnglishVoice != EnglishTextToSpeechVoice)
+        {
+            SelectedStation.AtisVoice.EnglishVoice = EnglishTextToSpeechVoice;
+        }
+
         if (SelectedStation.AtisVoice.SpeechRate != SelectedSpeechRate)
         {
             SelectedStation.AtisVoice.SpeechRate =
@@ -642,6 +674,9 @@ public class GeneralConfigViewModel : ReactiveViewModelBase, IDisposable
             _wavPackPath = station.AtisVoice.WavPackPath;
             RefreshWavPacks();
             TextToSpeechVoice = station.AtisVoice.Voice;
+            // Assign backing field directly because the setter ignores null pushed during ComboBox list refreshes.
+            _englishTextToSpeechVoice = station.AtisVoice.EnglishVoice;
+            this.RaisePropertyChanged(nameof(EnglishTextToSpeechVoice));
 
             // Ensure speech rate is a valid value.
             SelectedSpeechRate = s_allowedSpeechRates.Contains(station.AtisVoice.SpeechRate)

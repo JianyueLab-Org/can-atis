@@ -584,6 +584,8 @@ public class AtisBuilder : IAtisBuilder
         var zhSynthStation = zhStation;
         var enSynthStation = enStation;
         var configuredVoice = zhStation.AtisVoice.Voice;
+        var explicitEnglishVoice = zhStation.AtisVoice.EnglishVoice;
+        var hasExplicitEnglish = !string.IsNullOrWhiteSpace(explicitEnglishVoice);
         var chineseVoice = ChineseAtisFormat.FindPreferredChineseVoice(_textToSpeechService.VoiceList);
 
         if (TextToSpeechService.IsWindowsVoiceName(configuredVoice))
@@ -603,9 +605,9 @@ public class AtisBuilder : IAtisBuilder
                 zhSynthStation.AtisVoice.AlternatingVoices = null;
             }
 
-            if (matchedName == null || configuredIsChinese ||
+            if (!hasExplicitEnglish && (matchedName == null || configuredIsChinese ||
                 string.Equals(configuredVoice, TextToSpeechService.WindowsDefaultVoiceName, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(configuredVoice, TextToSpeechService.WindowsDefaultVoiceId, StringComparison.OrdinalIgnoreCase))
+                string.Equals(configuredVoice, TextToSpeechService.WindowsDefaultVoiceId, StringComparison.OrdinalIgnoreCase)))
             {
                 var englishVoice = ChineseAtisFormat.FindPreferredEnglishWindowsVoice(_textToSpeechService.VoiceList);
                 if (!string.IsNullOrEmpty(englishVoice))
@@ -635,6 +637,12 @@ public class AtisBuilder : IAtisBuilder
             zhSynthStation = zhStation.Clone();
             zhSynthStation.AtisVoice.Voice = chineseVoice;
             zhSynthStation.AtisVoice.AlternatingVoices = null;
+        }
+
+        if (hasExplicitEnglish)
+        {
+            enSynthStation.AtisVoice.Voice = explicitEnglishVoice;
+            enSynthStation.AtisVoice.AlternatingVoices = null;
         }
 
         var zhPcm = await _textToSpeechService.RequestAudio(zhText, zhSynthStation, currentAtisLetter, cancellationToken);
@@ -1150,6 +1158,7 @@ public class AtisBuilder : IAtisBuilder
         if (useChinese)
         {
             input = Regex.Replace(input, @"\&", "和");
+            input = Regex.Replace(input, @"\s*/\s*", " ");
             input = Regex.Replace(input, @"\*", "");
             input = Regex.Replace(input, @"\^", "");
             return CleanChinesePunctuation(input);
