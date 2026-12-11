@@ -77,6 +77,7 @@ public class SurfaceWindNode : BaseNode<SurfaceWind>
             speedVariationMps = SurfaceWind.ToMps(node.SpeedVariations).ToInt32(CultureInfo.InvariantCulture);
         }
 
+        var useChinese = Station.UseChineseAtis;
         var speakInGroupForm = Station.AtisFormat.SurfaceWind.SpeakWindSpeedGroupFormat;
         var magVarEnabled = Station.AtisFormat.SurfaceWind.MagneticVariation.Enabled;
         var meanDirectionMag = (meanDirection ?? 0).ApplyMagVar(magVarEnabled, magVarDeg).ToString("000");
@@ -84,21 +85,32 @@ public class SurfaceWindNode : BaseNode<SurfaceWind>
         string? VarDigits(int? value) =>
             value?.ApplyMagVar(magVarEnabled, magVarDeg).ToString("000");
 
+        string? FormatDir(string? digits) =>
+            useChinese ? digits.ToChineseSerialFormat() : digits.ToSerialFormat();
+
+        string? FormatSpd(int? value)
+        {
+            if (value == null) return null;
+            if (useChinese)
+                return speakInGroupForm ? value.Value.ToChineseGroupForm() : value.Value.ToChineseSerialFormat(speakLeadingZero);
+            return value.Value.ToString(leadingZero).ToFormat(speakInGroupForm, speakLeadingZero);
+        }
+
         string Speed(string key, double? value) =>
-            Render(key, value?.ToString(leadingZero).ToFormat(speakInGroupForm, speakLeadingZero), value?.ToString(leadingZero), true);
+            Render(key, FormatSpd(value.HasValue ? (int)value.Value : null), value?.ToString(leadingZero), true);
 
         string SpeedInt(string key, int? value) =>
-            Render(key, value?.ToString(leadingZero).ToFormat(speakInGroupForm, speakLeadingZero), value?.ToString(leadingZero), true);
+            Render(key, FormatSpd(value), value?.ToString(leadingZero), true);
 
-        format = Regex.Replace(format, "{wind_dir}", _ => Render("wind_dir", meanDirectionMag.ToSerialFormat(), meanDirectionMag, true), RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, "{wind_dir}", _ => Render("wind_dir", FormatDir(meanDirectionMag), meanDirectionMag, true), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, @"{wind_spd(?::#+)?}", _ => Speed("wind_spd", meanSpeed), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, @"{wind_spd\|kt(?::#+)?}", _ => SpeedInt("wind_spd", meanSpeedKts), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, @"{wind_spd\|mps(?::#+)?}", _ => SpeedInt("wind_spd", meanSpeedMps), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, @"{wind_gust(?::#+)?}", _ => Speed("wind_gust", speedVariations), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, @"{wind_gust\|kt(?::#+)?}", _ => SpeedInt("wind_gust", speedVariationKts), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, @"{wind_gust\|mps(?::#+)?}", _ => SpeedInt("wind_gust", speedVariationMps), RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, "{wind_vmin}", _ => Render("wind_vmin", VarDigits(minDirectionVariation).ToSerialFormat(), VarDigits(minDirectionVariation), true), RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, "{wind_vmax}", _ => Render("wind_vmax", VarDigits(maxDirectionVariation).ToSerialFormat(), VarDigits(maxDirectionVariation), true), RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, "{wind_vmin}", _ => Render("wind_vmin", FormatDir(VarDigits(minDirectionVariation)), VarDigits(minDirectionVariation), true), RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, "{wind_vmax}", _ => Render("wind_vmax", FormatDir(VarDigits(maxDirectionVariation)), VarDigits(maxDirectionVariation), true), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{wind_unit}", GetSpokenWindUnit(node.MeanSpeed), RegexOptions.IgnoreCase);
 
         return format;
@@ -169,7 +181,18 @@ public class SurfaceWindNode : BaseNode<SurfaceWind>
         format = ReplaceSpeed(format, @"wind_gust\|mps", "wind_gust", speedVariationMps);
         format = Regex.Replace(format, "{wind_vmin}", _ => Render("wind_vmin", VarDigits(minDirectionVariation), VarDigits(minDirectionVariation), false), RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{wind_vmax}", _ => Render("wind_vmax", VarDigits(maxDirectionVariation), VarDigits(maxDirectionVariation), false), RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, "{wind_unit}", node.SpeedUnit.ToString(), RegexOptions.IgnoreCase);
+        var textWindUnit = Station.UseChineseAtis
+            ? GetSpokenWindUnit(node.MeanSpeed)
+            : Station.IsCompanionEnglish
+                ? node.SpeedUnit switch
+                {
+                    Value.Unit.Knot => "KT",
+                    Value.Unit.MeterPerSecond => "MPS",
+                    Value.Unit.KilometerPerHour => "KPH",
+                    _ => string.Empty,
+                }
+                : node.SpeedUnit.ToString();
+        format = Regex.Replace(format, "{wind_unit}", textWindUnit, RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{wind}", node.RawValue ?? "", RegexOptions.IgnoreCase);
 
         return format;
@@ -198,7 +221,8 @@ public class SurfaceWindNode : BaseNode<SurfaceWind>
             return string.Empty;
 
         var format = Station?.AtisFormat.SurfaceWind.VariableFormats.GetValueOrDefault(key);
-        return VariableFormatter.Apply(rendered, digits ?? rendered, voice ? format?.Voice : format?.Text, !voice);
+        return VariableFormatter.Apply(rendered, digits ?? rendered, voice ? format?.Voice : format?.Text, !voice,
+            useChinese: Station?.UseChineseAtis ?? false);
     }
 
     private void Parse(SurfaceWind? surfaceWind)
@@ -280,14 +304,33 @@ public class SurfaceWindNode : BaseNode<SurfaceWind>
             textAtis.Add(text);
         }
 
-        VoiceAtis = string.Join(", ", spokenAtis).TrimEnd(',').TrimEnd(' ');
-        TextAtis = string.Join(" ", textAtis).TrimEnd(' ');
+        if (Station.UseChineseAtis)
+        {
+            VoiceAtis = string.Join("，", spokenAtis).TrimEnd('，', ' ');
+            TextAtis = string.Join("，", textAtis).TrimEnd('，', ' ');
+        }
+        else
+        {
+            VoiceAtis = string.Join(", ", spokenAtis).TrimEnd(',').TrimEnd(' ');
+            TextAtis = string.Join(" ", textAtis).TrimEnd(' ');
+        }
     }
 
     private string GetSpokenWindUnit(Value? unit)
     {
         if (unit == null)
             return "";
+
+        if (Station?.UseChineseAtis == true)
+        {
+            return unit.ActualUnit switch
+            {
+                Value.Unit.KilometerPerHour => "千米每小时",
+                Value.Unit.MeterPerSecond => "米每秒",
+                Value.Unit.Knot => "节",
+                _ => ""
+            };
+        }
 
         return unit.ActualUnit switch
         {

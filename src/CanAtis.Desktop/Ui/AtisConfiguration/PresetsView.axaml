@@ -47,17 +47,31 @@
 		<TabControl Grid.Row="1" Margin="-3,10,-3,-3" Classes.NoStrip="{Binding !IsDatisPresetSelected, DataType=vm:PresetsViewModel}" SelectedIndex="{Binding SelectedSubTabIndex, DataType=vm:PresetsViewModel}">
 		<TabItem Header="Template">
 		<Grid>
-			<Grid RowDefinitions="Auto,*,Auto" RowSpacing="5" IsVisible="{Binding !#UseExternalAtisGenerator.IsChecked}">
-				<TextBlock Grid.Row="0" Text="ATIS Template:"/>
-				<editor:TextEditor Name="AtisTemplate" Grid.Row="1" FontFamily="{StaticResource Monospace}" WordWrap="True" MinHeight="150" IsEnabled="{Binding #SelectedPreset.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="8">
-					<Interaction.Behaviors>
-						<behaviors:TextEditorUpperCaseBehavior/>
-						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:PresetsViewModel}"/>
-						<behaviors:TextEditorSpokenTextBehavior/>
-                        <behaviors:DocumentTextBindingBehavior Text="{Binding AtisTemplateText, DataType=vm:PresetsViewModel, Mode=TwoWay}"/>
-					</Interaction.Behaviors>
-				</editor:TextEditor>
-				<WrapPanel Grid.Row="2" Orientation="Horizontal" IsEnabled="{Binding #SelectedPreset.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
+			<Grid RowDefinitions="*,Auto" RowSpacing="5" IsVisible="{Binding !#UseExternalAtisGenerator.IsChecked}">
+				<Grid Grid.Row="0" ColumnDefinitions="*,10,*">
+					<Grid Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="5">
+						<TextBlock Grid.Row="0" Text="ATIS Template:"/>
+						<editor:TextEditor Name="AtisTemplate" Grid.Row="1" FontFamily="{StaticResource Monospace}" WordWrap="True" MinHeight="150" IsEnabled="{Binding #SelectedPreset.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="8">
+							<Interaction.Behaviors>
+								<behaviors:TextEditorUpperCaseBehavior/>
+								<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:PresetsViewModel}"/>
+								<behaviors:TextEditorSpokenTextBehavior/>
+								<behaviors:DocumentTextBindingBehavior Text="{Binding AtisTemplateText, DataType=vm:PresetsViewModel, Mode=TwoWay}"/>
+							</Interaction.Behaviors>
+						</editor:TextEditor>
+					</Grid>
+					<Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="5">
+						<TextBlock Grid.Row="0" Text="中文 ATIS Template:"/>
+						<editor:TextEditor Name="ChineseAtisTemplate" Grid.Row="1" FontFamily="{StaticResource Monospace}" WordWrap="True" MinHeight="150" IsEnabled="{Binding #SelectedPreset.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="8">
+							<Interaction.Behaviors>
+								<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:PresetsViewModel}"/>
+								<behaviors:TextEditorSpokenTextBehavior/>
+								<behaviors:DocumentTextBindingBehavior Text="{Binding ChineseAtisTemplateText, DataType=vm:PresetsViewModel, Mode=TwoWay}"/>
+							</Interaction.Behaviors>
+						</editor:TextEditor>
+					</Grid>
+				</Grid>
+				<WrapPanel Grid.Row="1" Orientation="Horizontal" IsEnabled="{Binding #SelectedPreset.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
 					<Button
 						Margin="0,0,5,5"
 						Theme="{StaticResource DarkVariable}"

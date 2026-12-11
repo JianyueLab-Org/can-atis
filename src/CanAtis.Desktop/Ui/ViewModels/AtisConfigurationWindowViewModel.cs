@@ -25,6 +25,7 @@ using CanAtis.Events;
 using CanAtis.Events.EventBus;
 using CanAtis.NavData;
 using CanAtis.Profiles;
+using CanAtis.Profiles.AtisFormat;
 using CanAtis.Profiles.Models;
 using CanAtis.Sessions;
 using CanAtis.TextToSpeech;
@@ -84,8 +85,8 @@ public class AtisConfigurationWindowViewModel : ReactiveViewModelBase, IDisposab
 
         CloseWindowCommand = ReactiveCommand.CreateFromTask<ICloseable>(HandleCloseWindow);
         SelectedAtisStationChanged = ReactiveCommand.Create<AtisStation>(HandleSelectedAtisStationChanged);
-        SaveAndCloseCommand = ReactiveCommand.Create<ICloseable>(HandleSaveAndClose);
-        ApplyChangesCommand = ReactiveCommand.Create(HandleApplyChanges, this.WhenAnyValue(x => x.HasUnsavedChanges));
+        SaveAndCloseCommand = ReactiveCommand.CreateFromTask<ICloseable>(HandleSaveAndClose);
+        ApplyChangesCommand = ReactiveCommand.CreateFromTask(HandleApplyChanges, this.WhenAnyValue(x => x.HasUnsavedChanges));
         CancelChangesCommand = ReactiveCommand.CreateFromTask<ICloseable>(HandleCancelChanges);
         NewAtisStationDialogCommand = ReactiveCommand.CreateFromTask(HandleNewAtisStationDialog);
         ExportAtisCommand = ReactiveCommand.CreateFromTask(HandleExportAtisStation);
@@ -906,6 +907,16 @@ public class AtisConfigurationWindowViewModel : ReactiveViewModelBase, IDisposab
                             Frequency = parsedFrequency,
                             AtisType = context.AtisType
                         };
+                        if (context.UseChineseAtis)
+                        {
+                            ChineseAtisFormat.ApplyTo(station);
+                            var preferredVoice = ChineseAtisFormat.FindPreferredChineseVoice(_textToSpeechService.VoiceList);
+                            if (!string.IsNullOrEmpty(preferredVoice))
+                            {
+                                station.AtisVoice.Voice = preferredVoice;
+                            }
+                        }
+
                         _sessionManager.CurrentProfile.Stations?.Add(station);
                         _profileRepository.Save(_sessionManager.CurrentProfile);
 
@@ -920,7 +931,7 @@ public class AtisConfigurationWindowViewModel : ReactiveViewModelBase, IDisposab
         }
     }
 
-    private void HandleSaveAndClose(ICloseable? window)
+    private async Task HandleSaveAndClose(ICloseable? window)
     {
         if (SelectedAtisStation == null)
         {
@@ -928,10 +939,16 @@ public class AtisConfigurationWindowViewModel : ReactiveViewModelBase, IDisposab
             return;
         }
 
+        var wasChinese = SelectedAtisStation.UseChineseAtis;
         var hasGeneralErrors = false;
         var hasPresetsErrors = false;
         var hasFormattingErrors = false;
         var general = GeneralConfigViewModel?.ApplyConfig(out hasGeneralErrors);
+        if (!hasGeneralErrors)
+        {
+            await ApplyLanguageFormatDefaultsIfChanged(wasChinese);
+        }
+
         var presets = PresetsViewModel?.ApplyConfig(out hasPresetsErrors);
         var formatting = FormattingViewModel?.ApplyChanges(out hasFormattingErrors);
 
@@ -964,13 +981,62 @@ public class AtisConfigurationWindowViewModel : ReactiveViewModelBase, IDisposab
         }
     }
 
-    private void HandleApplyChanges()
+    private async Task HandleApplyChanges()
     {
-        GeneralConfigViewModel?.ApplyConfig(out _);
+        var wasChinese = SelectedAtisStation?.UseChineseAtis ?? false;
+        var hasGeneralErrors = false;
+        GeneralConfigViewModel?.ApplyConfig(out hasGeneralErrors);
+        if (!hasGeneralErrors)
+        {
+            await ApplyLanguageFormatDefaultsIfChanged(wasChinese);
+        }
+
         PresetsViewModel?.ApplyConfig(out _);
         FormattingViewModel?.ApplyChanges(out _);
         SandboxViewModel?.ApplyConfig();
         RequiresDisconnect = true;
+    }
+
+    private async Task ApplyLanguageFormatDefaultsIfChanged(bool wasChinese)
+    {
+        var station = SelectedAtisStation;
+        if (station == null || station.UseChineseAtis == wasChinese)
+        {
+            return;
+        }
+
+        if (_dialogOwner != null && !(FormattingViewModel?.HasUnsavedChanges ?? false))
+        {
+            var useChinese = station.UseChineseAtis;
+            var hasBackup = station.PreviousLanguageFormat?.UseChineseAtis == useChinese;
+            var targetLabel = useChinese ? "中文" : "英文";
+            var actionLabel = useChinese ? "启用" : "关闭";
+            var prompt = hasBackup
+                ? $"已{actionLabel}中英双语 ATIS。是否恢复此前保存的{targetLabel}格式配置与分隔符？\r\n\r\n选择「是」会备份当前配置并恢复；选择「否」将保留当前格式配置。"
+                : $"已{actionLabel}中英双语 ATIS。是否将格式配置与分隔符替换为默认{targetLabel}配置？\r\n\r\n选择「是」会备份当前配置以便切回时恢复；选择「否」将保留当前格式配置。";
+
+            if (await MessageBox.ShowDialog((Window)_dialogOwner, prompt, "Confirm",
+                    MessageBoxButton.YesNo, MessageBoxIcon.Information) == MessageBoxResult.Yes)
+            {
+                ChineseAtisFormat.SwitchLanguageFormat(station, useChinese);
+
+                if (_sessionManager.CurrentProfile != null)
+                {
+                    _profileRepository.Save(_sessionManager.CurrentProfile);
+                }
+
+                if (SelectedAtisStation == station)
+                {
+                    // Reload FormattingViewModel so it displays the switched formatting and doesn't overwrite it on save.
+                    FormattingViewModel?.AtisStationChanged.Execute(station).Subscribe();
+                }
+            }
+        }
+
+        if (SelectedAtisStation == station)
+        {
+            SandboxViewModel?.NotifyUseChineseAtisChanged();
+        }
     }
 
     private void HandleSelectedAtisStationChanged(AtisStation? station)

@@ -18,8 +18,9 @@ public static class TransitionLevelFormatter
     /// </summary>
     /// <param name="template">The template text.</param>
     /// <param name="altitude">The transition level altitude.</param>
+    /// <param name="useChinese">Whether to render spoken altitude in Chinese.</param>
     /// <returns>The formatted text.</returns>
-    public static string Format(string template, int altitude)
+    public static string Format(string template, int altitude, bool useChinese = false)
     {
         template = Regex.Replace(
             template,
@@ -28,6 +29,7 @@ public static class TransitionLevelFormatter
                 ? altitude.ToString(new string('0', m.Groups["digits"].Length))
                 : altitude.ToString());
 
-        return Regex.Replace(template, @"\{trl\|text\}", altitude.ToSerialFormat());
+        return Regex.Replace(template, @"\{trl\|text\}",
+            useChinese ? altitude.ToChineseGroupForm() : altitude.ToSerialFormat());
     }
 }

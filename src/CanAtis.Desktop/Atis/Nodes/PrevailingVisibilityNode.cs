@@ -54,6 +54,13 @@ public class PrevailingVisibilityNode : BaseNode<Visibility>
                     @"(?<=\d{4})(NE|NW|SE|SW|N|E|S|W)\b",
                     m => directionText.GetValueOrDefault(m.Value, m.Value));
             }
+            else if (Station.UseChineseAtis && value.PrevailingVisibility is { ActualUnit: Value.Unit.Meter })
+            {
+                var meters = (int)value.PrevailingVisibility.ActualValue;
+                raw = meters > Station.AtisFormat.Visibility.MetersCutoff && meters % 1000 == 0
+                    ? $"{meters / 1000}公里"
+                    : $"{meters}米";
+            }
 
             return Regex.Replace(format, pattern, _ => raw, RegexOptions.IgnoreCase);
         }
@@ -88,9 +95,11 @@ public class PrevailingVisibilityNode : BaseNode<Visibility>
                 {
                     var suffix = Station.AtisFormat.Visibility.IncludeVisibilitySuffix;
                     var prevailing = node.PrevailingVisibility.ActualValue;
-                    var prevailingText = prevailing > Station.AtisFormat.Visibility.MetersCutoff
-                        ? $"{prevailing / 1000}{(suffix ? " " + Station.AtisFormat.Visibility.KilometersUnitVoice : "")}"
-                        : $"{((int)prevailing).ToWordString()}{(suffix ? " " + Station.AtisFormat.Visibility.MetersUnitVoice : "")}";
+                    var prevailingText = Station.UseChineseAtis
+                        ? FormatChineseVisibilityMeters((int)prevailing, suffix)
+                        : prevailing > Station.AtisFormat.Visibility.MetersCutoff
+                            ? $"{prevailing / 1000}{(suffix ? " " + Station.AtisFormat.Visibility.KilometersUnitVoice : "")}"
+                            : $"{((int)prevailing).ToWordString()}{(suffix ? " " + Station.AtisFormat.Visibility.MetersUnitVoice : "")}";
 
                     var direction = node.MinimumVisibilityDirection switch
                     {
@@ -106,11 +115,24 @@ public class PrevailingVisibilityNode : BaseNode<Visibility>
                     };
 
                     var minimum = (int)node.MinimumVisibility.ActualValue;
-                    parsedValue.Add($"{prevailingText} and {direction} {minimum.ToGroupForm()}{(suffix ? " " + Station.AtisFormat.Visibility.MetersUnitVoice : "")}".Replace("  ", " "));
+                    if (Station.UseChineseAtis)
+                    {
+                        parsedValue.Add($"{prevailingText}，{direction}{minimum.ToChineseGroupForm()}{(suffix ? Station.AtisFormat.Visibility.MetersUnitVoice : "")}");
+                    }
+                    else
+                    {
+                        parsedValue.Add($"{prevailingText} and {direction} {minimum.ToGroupForm()}{(suffix ? " " + Station.AtisFormat.Visibility.MetersUnitVoice : "")}".Replace("  ", " "));
+                    }
                 }
                 else
                 {
-                    if (node.PrevailingVisibility.ActualValue > Station.AtisFormat.Visibility.MetersCutoff)
+                    if (Station.UseChineseAtis)
+                    {
+                        parsedValue.Add(FormatChineseVisibilityMeters(
+                            (int)node.PrevailingVisibility.ActualValue,
+                            Station.AtisFormat.Visibility.IncludeVisibilitySuffix));
+                    }
+                    else if (node.PrevailingVisibility.ActualValue > Station.AtisFormat.Visibility.MetersCutoff)
                     {
                         parsedValue.Add($"{node.PrevailingVisibility.ActualValue / 1000} {(Station.AtisFormat.Visibility.IncludeVisibilitySuffix ? Station.AtisFormat.Visibility.KilometersUnitVoice : "")}");
                     }
@@ -139,8 +161,21 @@ public class PrevailingVisibilityNode : BaseNode<Visibility>
                 }
             }
 
-            return Regex.Replace(format, "{visibility}", string.Join(", ", parsedValue), RegexOptions.IgnoreCase);
+            return Regex.Replace(format, "{visibility}",
+                string.Join(Station.UseChineseAtis ? "，" : ", ", parsedValue), RegexOptions.IgnoreCase);
         }
+    }
+
+    private string FormatChineseVisibilityMeters(int meters, bool includeSuffix)
+    {
+        ArgumentNullException.ThrowIfNull(Station);
+
+        if (meters > Station.AtisFormat.Visibility.MetersCutoff && meters % 1000 == 0)
+        {
+            return $"{(meters / 1000).ToChineseGroupForm()}{(includeSuffix ? Station.AtisFormat.Visibility.KilometersUnitVoice : "")}";
+        }
+
+        return $"{meters.ToChineseGroupForm()}{(includeSuffix ? Station.AtisFormat.Visibility.MetersUnitVoice : "")}";
     }
 
     private void Parse(Visibility? node)

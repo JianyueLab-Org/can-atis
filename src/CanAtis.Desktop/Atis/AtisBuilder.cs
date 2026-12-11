@@ -20,6 +20,7 @@ using CanAtis.Atis.Extensions;
 using CanAtis.Atis.Nodes;
 using CanAtis.Io;
 using CanAtis.NavData;
+using CanAtis.Profiles.AtisFormat;
 using CanAtis.Profiles.Models;
 using CanAtis.TextToSpeech;
 using CanAtis.Utils;
@@ -89,21 +90,50 @@ public class AtisBuilder : IAtisBuilder
 
         var variables = await ParseNodesFromMetar(station, preset, decodedMetar, airportData, currentAtisLetter);
 
-        var (spokenText, audioBytes) =
-            await CreateVoiceAtis(station, preset, currentAtisLetter, variables, decodedMetar, cancellationToken);
+        if (!station.UseChineseAtis)
+        {
+            var (spokenText, audioBytes) =
+                await CreateVoiceAtis(station, preset, currentAtisLetter, variables, decodedMetar, cancellationToken);
 
-        return new AtisBuilderVoiceAtisResponse(spokenText, audioBytes);
+            return new AtisBuilderVoiceAtisResponse(spokenText, audioBytes);
+        }
+
+        // Bilingual ATIS (MH/T 4034-2012 §5.1.18): always broadcast Chinese first, then English.
+        var zhText = await BuildSpokenText(station, preset, currentAtisLetter, variables, decodedMetar, cancellationToken);
+        var (englishStation, englishPreset) = CreateCompanionEnglish(station, preset);
+        var enVariables = await ParseNodesFromMetar(englishStation, englishPreset, decodedMetar, airportData, currentAtisLetter);
+        var enText = await BuildSpokenText(englishStation, englishPreset, currentAtisLetter, enVariables, decodedMetar, cancellationToken);
+        var bilingualText = $"{zhText}\n\n{enText}";
+
+        if (station.AtisVoice.UseTextToSpeech)
+        {
+            var audioBytes = await SynthesizeBilingualAudio(
+                zhText, enText, station, englishStation, currentAtisLetter, cancellationToken);
+            return new AtisBuilderVoiceAtisResponse(bilingualText, audioBytes);
+        }
+
+        if (station.AtisVoice.UseWavPack)
+        {
+            throw new AtisBuilderException(
+                "WAV voice packs do not support bilingual Chinese/English ATIS. Select Text to Speech (with an installed Windows Chinese voice) or Voice Recorded mode.");
+        }
+
+        return new AtisBuilderVoiceAtisResponse(bilingualText, null);
     }
 
     /// <inheritdoc/>
     public string GetSpokenText(string token, AtisStation station)
     {
         // Station contractions are expanded first, as when building the voice ATIS.
-        var expanded = ReplaceContractionVariable(token.ToUpperInvariant(), station, voiceVariable: true);
+        var input = station.UseChineseAtis ? token : token.ToUpperInvariant();
+        var expanded = ReplaceContractionVariable(input, station, voiceVariable: true);
         var spoken = FormatForTextToSpeech(expanded, station).Trim();
 
         // The ATIS Hub strips any characters it can't speak (e.g. the '+' prefix on airport identifiers).
-        spoken = Regex.Replace(spoken, @"[^A-Za-z0-9 .,\-'#]", string.Empty);
+        if (!station.UseChineseAtis)
+        {
+            spoken = Regex.Replace(spoken, @"[^A-Za-z0-9 .,\-'#]", string.Empty);
+        }
 
         // The ATIS Hub expands its built-in contractions (e.g. TWY -> TAXIWAY) when synthesizing the audio.
         var contractions = BuiltInContractions;
@@ -139,7 +169,16 @@ public class AtisBuilder : IAtisBuilder
 
         var variables = await ParseNodesFromMetar(station, preset, decodedMetar, airportData, currentAtisLetter);
 
-        return await CreateTextAtis(station, preset, currentAtisLetter, variables, decodedMetar);
+        var primaryText = await CreateTextAtis(station, preset, currentAtisLetter, variables, decodedMetar);
+        if (!station.UseChineseAtis)
+        {
+            return primaryText;
+        }
+
+        var (englishStation, englishPreset) = CreateCompanionEnglish(station, preset);
+        var enVariables = await ParseNodesFromMetar(englishStation, englishPreset, decodedMetar, airportData, currentAtisLetter);
+        var englishText = await CreateTextAtis(englishStation, englishPreset, currentAtisLetter, enVariables, decodedMetar);
+        return $"{primaryText}\n{englishText}";
     }
 
     /// <inheritdoc />
@@ -219,18 +258,20 @@ public class AtisBuilder : IAtisBuilder
 
     private static string ReplaceContractionVariable(string text, AtisStation station, bool voiceVariable = true)
     {
-        return Regex.Replace(text, @"@?(\+?[\w]+(?:_[\w]+)*)", match =>
+        var pattern = station.UseChineseAtis
+            ? @"@(\+?[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)|@?(\+?[\w]+(?:_[\w]+)*)"
+            : @"@?(\+?[\w]+(?:_[\w]+)*)";
+
+        return Regex.Replace(text, pattern, match =>
         {
-            var key = match.Groups[1].Value; // Get the matched variable
-            var variable = station.Contractions.Find(v => v.VariableName == key); // Find matching variable
+            var key = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+            var variable = station.Contractions.Find(v => v.VariableName == key);
 
             if (variable != null)
             {
-                // Replace with the voice or text variable value if found, otherwise leave as is
                 return (voiceVariable ? variable.Voice : variable.Text) ?? match.Value;
             }
 
-            // Return the match as is if no variable is found
             return match.Value;
         });
     }
@@ -239,7 +280,8 @@ public class AtisBuilder : IAtisBuilder
     /// Replaces <c>[QFE|elevation]</c> variables with the QFE calculated for the given elevation in feet, allowing
     /// a preset to report the threshold QFE for the runways in use.
     /// </summary>
-    private static string ReplaceQfeVariables(string template, DecodedMetar metar, bool voiceVariable)
+    private static string ReplaceQfeVariables(string template, DecodedMetar metar, bool voiceVariable,
+        bool useChinese = false)
     {
         var qnh = AltimeterSettingNode.GetQnhHpa(metar.Pressure?.Value);
         return Regex.Replace(template, @"\[QFE\|(-?\d+)\]", match =>
@@ -248,7 +290,9 @@ public class AtisBuilder : IAtisBuilder
                 return "";
 
             var qfe = AltimeterSettingNode.CalculateQfe(qnh.Value, elevation);
-            return voiceVariable ? qfe.ToSerialFormat() : qfe.ToString(CultureInfo.InvariantCulture);
+            return voiceVariable
+                ? (useChinese ? qfe.ToChineseSerialFormat() : qfe.ToSerialFormat())
+                : qfe.ToString(CultureInfo.InvariantCulture);
         }, RegexOptions.IgnoreCase);
     }
 
@@ -279,7 +323,7 @@ public class AtisBuilder : IAtisBuilder
         text = Regex.Replace(text, @"\*", "");
 
         // Remove leading caret '^' from runway identifiers (e.g. ^25L → 25L)
-        text = Regex.Replace(text, @"(?<![\w\d])\^((?:0?[1-9]|[1-2][0-9]|3[0-6])(?:[LRC]?))(?![\w\d])", "$1");
+        text = Regex.Replace(text, @"(?<![A-Za-z0-9])\^((?:0?[1-9]|[1-2][0-9]|3[0-6])(?:[LRC]?))(?![A-Za-z0-9])", "$1");
 
         return text;
     }
@@ -352,12 +396,38 @@ public class AtisBuilder : IAtisBuilder
     private async Task<(string? SpokenText, byte[]? AudioBytes)> CreateVoiceAtis(AtisStation station, AtisPreset preset,
         char currentAtisLetter, List<AtisVariable> variables, DecodedMetar metar, CancellationToken cancellationToken)
     {
+        var text = await BuildSpokenText(station, preset, currentAtisLetter, variables, metar, cancellationToken);
+
+        if (station.AtisVoice.UseTextToSpeech)
+        {
+            if (_textToSpeechService == null)
+                throw new AtisBuilderException("TextToSpeech service not initialized");
+
+            var synthesizedAudio = await _textToSpeechService.RequestAudio(text, station, currentAtisLetter, cancellationToken);
+            return (text, synthesizedAudio);
+        }
+
+        if (station.AtisVoice.UseWavPack)
+            return BuildWavPackAudio(text, station);
+
+        return (text, null);
+    }
+
+    private static string GetEffectiveTemplate(AtisStation station, AtisPreset preset) =>
+        station.UseChineseAtis && !string.IsNullOrWhiteSpace(preset.ChineseTemplate)
+            ? preset.ChineseTemplate
+            : preset.Template ?? "";
+
+    private async Task<string> BuildSpokenText(AtisStation station, AtisPreset preset,
+        char currentAtisLetter, List<AtisVariable> variables, DecodedMetar metar, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var template = preset.Template ?? "";
+        var template = GetEffectiveTemplate(station, preset);
+        var hasClosingVariable = AtisPreset.ContainsClosingVariable(template);
 
         template = ReplaceContractionVariable(template, station, voiceVariable: true);
-        template = ReplaceQfeVariables(template, metar, voiceVariable: true);
+        template = ReplaceQfeVariables(template, metar, voiceVariable: true, station.UseChineseAtis);
 
         // Custom station altimeter
         try
@@ -374,9 +444,11 @@ public class AtisBuilder : IAtisBuilder
                     var icao = match.Groups[1].Value;
                     var icaoMetar = await _metarRepository!.GetMetar(icao, triggerMessageBus: false);
 
-                    if (icaoMetar?.Pressure != null)
+                    if (icaoMetar?.Pressure?.Value != null)
                     {
-                        return icaoMetar.Pressure.Value?.ActualValue.ToSerialFormat() ?? "";
+                        return station.UseChineseAtis
+                            ? ((int)icaoMetar.Pressure.Value.ActualValue).ToChineseSerialFormat()
+                            : icaoMetar.Pressure.Value.ActualValue.ToSerialFormat();
                     }
 
                     return "";
@@ -417,31 +489,174 @@ public class AtisBuilder : IAtisBuilder
             }
         }
 
-        if (!preset.HasClosingVariable && station.AtisFormat.ClosingStatement.AutoIncludeClosingStatement)
+        if (!hasClosingVariable && station.AtisFormat.ClosingStatement.AutoIncludeClosingStatement)
         {
             var voiceTemplate = station.AtisFormat.ClosingStatement.Template.Voice ?? "";
             voiceTemplate = Regex.Replace(voiceTemplate, @"{letter}", currentAtisLetter.ToString());
-            voiceTemplate = Regex.Replace(voiceTemplate, @"{letter\|word}", currentAtisLetter.ToPhonetic());
+            var phonetic = station.UseChineseAtis
+                ? currentAtisLetter.ToPhonetic().ToUpperInvariant()
+                : currentAtisLetter.ToPhonetic();
+            voiceTemplate = Regex.Replace(voiceTemplate, @"{letter\|word}", phonetic);
             template += voiceTemplate;
         }
 
-        var text = FormatForTextToSpeech(template.ToUpper(), station);
-        text = Regex.Replace(text, @"[!?.]*([!?.])", "$1"); // clean up duplicate punctuation one last time
-        text = Regex.Replace(text, "\\s+([.,!\":])", "$1");
-
-        if (station.AtisVoice.UseTextToSpeech)
+        var text = FormatForTextToSpeech(station.UseChineseAtis ? template : template.ToUpper(), station);
+        if (station.UseChineseAtis)
         {
-            if (_textToSpeechService == null)
-                throw new AtisBuilderException("TextToSpeech service not initialized");
-
-            var synthesizedAudio = await _textToSpeechService.RequestAudio(text, station, currentAtisLetter, cancellationToken);
-            return (text, synthesizedAudio);
+            text = CleanChinesePunctuation(text);
+        }
+        else
+        {
+            text = Regex.Replace(text, @"[!?.]*([!?.])", "$1"); // clean up duplicate punctuation one last time
+            text = Regex.Replace(text, "\\s+([.,!\":])", "$1");
         }
 
-        if (station.AtisVoice.UseWavPack)
-            return BuildWavPackAudio(text, station);
+        return text;
+    }
 
-        return (text, null);
+    private static (AtisStation Station, AtisPreset Preset) CreateCompanionEnglish(AtisStation station, AtisPreset preset)
+    {
+        var englishStation = station.Clone();
+        englishStation.UseChineseAtis = false;
+        englishStation.IsCompanionEnglish = true;
+        englishStation.AtisFormat = ChineseAtisFormat.CreateCompanionEnglishFormat(station.AtisFormat);
+        // Replace only the default Chinese full-width period so English joining doesn't emit '。' into CAN TTS.
+        if (englishStation.AirportConditionsSeparator == "。")
+        {
+            englishStation.AirportConditionsSeparator = StaticDefinitionJoiner.DefaultSeparator;
+        }
+
+        if (englishStation.NotamsSeparator == "。")
+        {
+            englishStation.NotamsSeparator = StaticDefinitionJoiner.DefaultSeparator;
+        }
+
+        TranslateChineseDefinitions(englishStation.AirportConditionDefinitions);
+        TranslateChineseDefinitions(englishStation.NotamDefinitions);
+
+        var hasChineseTemplate = !string.IsNullOrWhiteSpace(preset.ChineseTemplate);
+        var includeClosing = station.AtisFormat.ClosingStatement.AutoIncludeClosingStatement ||
+                             AtisPreset.ContainsClosingVariable(GetEffectiveTemplate(station, preset));
+        var englishTemplate = hasChineseTemplate && !string.IsNullOrWhiteSpace(preset.Template)
+            ? preset.Template
+            : ChineseAtisFormat.GetCompanionEnglishTemplate(station.AtisType, includeClosing);
+        var englishAirportConditions = !string.IsNullOrWhiteSpace(preset.EnglishAirportConditions)
+            ? preset.EnglishAirportConditions
+            : AirportConditionsTranslator.TranslateToEnglish(preset.AirportConditions);
+        var englishNotams = !string.IsNullOrWhiteSpace(preset.EnglishNotams)
+            ? preset.EnglishNotams
+            : AirportConditionsTranslator.TranslateToEnglish(preset.Notams);
+        var englishPreset = new AtisPreset
+        {
+            Name = preset.Name,
+            Template = englishTemplate,
+            AirportConditions = string.IsNullOrWhiteSpace(englishAirportConditions) ? null : englishAirportConditions,
+            Notams = string.IsNullOrWhiteSpace(englishNotams) ? null : englishNotams,
+        };
+
+        return (englishStation, englishPreset);
+    }
+
+    private static void TranslateChineseDefinitions(List<StaticDefinition> definitions)
+    {
+        foreach (var definition in definitions)
+        {
+            if (!definition.Text.Any(c => c is >= '\u4e00' and <= '\u9fff'))
+                continue;
+
+            var translated = AirportConditionsTranslator.TranslateToEnglish(definition.Text);
+            definition.Text = definition.Text.TrimEnd() is [.., '.' or '。']
+                ? translated
+                : translated.TrimEnd('.');
+        }
+    }
+
+    private async Task<byte[]?> SynthesizeBilingualAudio(string zhText, string enText, AtisStation zhStation,
+        AtisStation enStation, char currentAtisLetter, CancellationToken cancellationToken)
+    {
+        if (_textToSpeechService == null)
+            throw new AtisBuilderException("TextToSpeech service not initialized");
+
+        const string missingChineseVoiceMessage =
+            "Bilingual Chinese/English TTS requires an installed Windows Chinese SAPI voice for the Chinese broadcast " +
+            "(unavailable on non-Windows platforms). Install a Windows Chinese speech voice or switch to Voice Recorded mode.";
+
+        var zhSynthStation = zhStation;
+        var enSynthStation = enStation;
+        var configuredVoice = zhStation.AtisVoice.Voice;
+        var explicitEnglishVoice = zhStation.AtisVoice.EnglishVoice;
+        var hasExplicitEnglish = !string.IsNullOrWhiteSpace(explicitEnglishVoice);
+        var chineseVoice = ChineseAtisFormat.FindPreferredChineseVoice(_textToSpeechService.VoiceList);
+
+        if (TextToSpeechService.IsWindowsVoiceName(configuredVoice))
+        {
+            var matchedName = _textToSpeechService.VoiceList.FirstOrDefault(v =>
+                string.Equals(v.Name, configuredVoice, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(v.Id, configuredVoice, StringComparison.OrdinalIgnoreCase))?.Name;
+            var configuredIsChinese = ChineseAtisFormat.IsChineseWindowsVoice(matchedName);
+
+            if (!configuredIsChinese)
+            {
+                if (string.IsNullOrEmpty(chineseVoice))
+                    throw new AtisBuilderException(missingChineseVoiceMessage);
+
+                zhSynthStation = zhStation.Clone();
+                zhSynthStation.AtisVoice.Voice = chineseVoice;
+                zhSynthStation.AtisVoice.AlternatingVoices = null;
+            }
+
+            if (!hasExplicitEnglish && (matchedName == null || configuredIsChinese ||
+                string.Equals(configuredVoice, TextToSpeechService.WindowsDefaultVoiceName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(configuredVoice, TextToSpeechService.WindowsDefaultVoiceId, StringComparison.OrdinalIgnoreCase)))
+            {
+                var englishVoice = ChineseAtisFormat.FindPreferredEnglishWindowsVoice(_textToSpeechService.VoiceList);
+                if (!string.IsNullOrEmpty(englishVoice))
+                {
+                    enSynthStation.AtisVoice.Voice = englishVoice;
+                    enSynthStation.AtisVoice.AlternatingVoices = null;
+                }
+                else
+                {
+                    if (matchedName == null)
+                    {
+                        enSynthStation.AtisVoice.Voice = chineseVoice;
+                        enSynthStation.AtisVoice.AlternatingVoices = null;
+                    }
+
+                    Log.Warning("No English Windows SAPI voice found; synthesizing bilingual English half with {Voice}",
+                        enSynthStation.AtisVoice.Voice);
+                }
+            }
+        }
+        else
+        {
+            // CAN TTS only supports English; require an installed local Windows Chinese voice for the Chinese half.
+            if (string.IsNullOrEmpty(chineseVoice))
+                throw new AtisBuilderException(missingChineseVoiceMessage);
+
+            zhSynthStation = zhStation.Clone();
+            zhSynthStation.AtisVoice.Voice = chineseVoice;
+            zhSynthStation.AtisVoice.AlternatingVoices = null;
+        }
+
+        if (hasExplicitEnglish)
+        {
+            enSynthStation.AtisVoice.Voice = explicitEnglishVoice;
+            enSynthStation.AtisVoice.AlternatingVoices = null;
+        }
+
+        var zhPcm = await _textToSpeechService.RequestAudio(zhText, zhSynthStation, currentAtisLetter, cancellationToken);
+        var enPcm = await _textToSpeechService.RequestAudio(enText, enSynthStation, currentAtisLetter, cancellationToken);
+
+        if (zhPcm == null) return enPcm;
+        if (enPcm == null) return zhPcm;
+
+        // 1 second of 48 kHz 16-bit mono silence between Chinese and English broadcasts (50 Opus frames).
+        const int silenceBytes = 48_000 * sizeof(short);
+        var combined = new byte[zhPcm.Length + silenceBytes + enPcm.Length];
+        Buffer.BlockCopy(zhPcm, 0, combined, 0, zhPcm.Length);
+        Buffer.BlockCopy(enPcm, 0, combined, zhPcm.Length + silenceBytes, enPcm.Length);
+        return combined;
     }
 
     private (string SpokenText, byte[] Pcm) BuildWavPackAudio(string text, AtisStation station)
@@ -470,10 +685,11 @@ public class AtisBuilder : IAtisBuilder
     private async Task<string> CreateTextAtis(AtisStation station, AtisPreset preset, char currentAtisLetter,
         List<AtisVariable> variables, DecodedMetar metar)
     {
-        var template = preset.Template ?? "";
+        var template = GetEffectiveTemplate(station, preset);
+        var hasClosingVariable = AtisPreset.ContainsClosingVariable(template);
 
         template = ReplaceContractionVariable(template, station, voiceVariable: false);
-        template = ReplaceQfeVariables(template, metar, voiceVariable: false);
+        template = ReplaceQfeVariables(template, metar, voiceVariable: false, station.UseChineseAtis);
 
         foreach (var variable in variables)
         {
@@ -574,16 +790,31 @@ public class AtisBuilder : IAtisBuilder
             template = Regex.Replace(template, @"\[PRESSURE_(\w{4})\]", "", RegexOptions.IgnoreCase);
         }
 
-        if (!preset.HasClosingVariable && station.AtisFormat.ClosingStatement.AutoIncludeClosingStatement)
+        if (!hasClosingVariable && station.AtisFormat.ClosingStatement.AutoIncludeClosingStatement)
         {
             var closingTemplate = station.AtisFormat.ClosingStatement.Template.Text ?? "";
             closingTemplate = Regex.Replace(closingTemplate, @"{letter}", currentAtisLetter.ToString());
-            closingTemplate = Regex.Replace(closingTemplate, @"{letter\|word}", currentAtisLetter.ToPhonetic());
+            var phonetic = station.UseChineseAtis
+                ? currentAtisLetter.ToPhonetic().ToUpperInvariant()
+                : currentAtisLetter.ToPhonetic();
+            closingTemplate = Regex.Replace(closingTemplate, @"{letter\|word}", phonetic);
+            if (station.IsCompanionEnglish && !string.IsNullOrEmpty(template) && !char.IsWhiteSpace(template[^1]) &&
+                !string.IsNullOrEmpty(closingTemplate) && !closingTemplate.StartsWith('.') &&
+                !char.IsWhiteSpace(closingTemplate[0]))
+            {
+                template += " ";
+            }
+
             template += closingTemplate;
         }
 
         // Remove text parsing characters
         template = RemoveTextParsingCharacters(template);
+
+        if (station.UseChineseAtis)
+        {
+            template = CleanChinesePunctuation(template);
+        }
 
         return template;
     }
@@ -609,12 +840,32 @@ public class AtisBuilder : IAtisBuilder
         var autoNode = new AutoObservationNode { Station = station };
         autoNode.Parse(metar);
         var autoText = autoNode.TextAtis ?? "";
-        var autoVoice = string.IsNullOrEmpty(autoNode.VoiceAtis) ? "" : $"{autoNode.VoiceAtis}.";
+        var autoVoice = string.IsNullOrEmpty(autoNode.VoiceAtis)
+            ? ""
+            : station.UseChineseAtis
+                ? autoNode.VoiceAtis
+                : $"{autoNode.VoiceAtis}.";
 
-        var completeWxStringVoice =
-            $"{surfaceWind.VoiceAtis} {visibility.VoiceAtis} {rvr.VoiceAtis} {presentWeather.VoiceAtis} {clouds.VoiceAtis} {temp.VoiceAtis} {dew.VoiceAtis} {pressure.VoiceAtis} {recentWeather.VoiceAtis} {windshear.VoiceAtis} {runwayCondition.VoiceAtis} {trends.VoiceAtis}";
-        var completeWxStringAcars =
-            $"{surfaceWind.TextAtis} {visibility.TextAtis} {rvr.TextAtis} {presentWeather.TextAtis} {clouds.TextAtis} {temp.TextAtis}{(!string.IsNullOrEmpty(temp.TextAtis) || !string.IsNullOrEmpty(dew.TextAtis) ? "/" : "")}{dew.TextAtis} {pressure.TextAtis} {recentWeather.TextAtis} {windshear.TextAtis} {runwayCondition.TextAtis} {trends.TextAtis}";
+        string completeWxStringVoice;
+        string completeWxStringAcars;
+        if (station.UseChineseAtis)
+        {
+            completeWxStringVoice = BuildChineseWeatherString(
+                surfaceWind.VoiceAtis, visibility.VoiceAtis, rvr.VoiceAtis, presentWeather.VoiceAtis,
+                clouds.VoiceAtis, temp.VoiceAtis, dew.VoiceAtis, pressure.VoiceAtis,
+                recentWeather.VoiceAtis, windshear.VoiceAtis, runwayCondition.VoiceAtis, trends.VoiceAtis);
+            completeWxStringAcars = BuildChineseWeatherString(
+                surfaceWind.TextAtis, visibility.TextAtis, rvr.TextAtis, presentWeather.TextAtis,
+                clouds.TextAtis, temp.TextAtis, dew.TextAtis, pressure.TextAtis,
+                recentWeather.TextAtis, windshear.TextAtis, runwayCondition.TextAtis, trends.TextAtis);
+        }
+        else
+        {
+            completeWxStringVoice =
+                $"{surfaceWind.VoiceAtis} {visibility.VoiceAtis} {rvr.VoiceAtis} {presentWeather.VoiceAtis} {clouds.VoiceAtis} {temp.VoiceAtis} {dew.VoiceAtis} {pressure.VoiceAtis} {recentWeather.VoiceAtis} {windshear.VoiceAtis} {runwayCondition.VoiceAtis} {trends.VoiceAtis}";
+            completeWxStringAcars =
+                $"{surfaceWind.TextAtis} {visibility.TextAtis} {rvr.TextAtis} {presentWeather.TextAtis} {clouds.TextAtis} {temp.TextAtis}{(!string.IsNullOrEmpty(temp.TextAtis) || !string.IsNullOrEmpty(dew.TextAtis) ? "/" : "")}{dew.TextAtis} {pressure.TextAtis} {recentWeather.TextAtis} {windshear.TextAtis} {runwayCondition.TextAtis} {trends.TextAtis}";
+        }
 
         var airportConditions = "";
         var acCustom = false;
@@ -625,9 +876,12 @@ public class AtisBuilder : IAtisBuilder
             var acStatic = StaticDefinitionJoiner.Join(acDefinitions, station.AirportConditionsSeparator);
             var acFree = StaticDefinitionJoiner.Prepare(preset.AirportConditions, acCustom);
 
-            airportConditions = string.Join(" ", (station.AirportConditionsBeforeFreeText
+            var acParts = (station.AirportConditionsBeforeFreeText
                 ? new[] { acStatic, acFree }
-                : new[] { acFree, acStatic }).Where(s => !string.IsNullOrWhiteSpace(s)));
+                : new[] { acFree, acStatic }).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+            airportConditions = station.UseChineseAtis
+                ? JoinChineseBlocks(acParts)
+                : string.Join(" ", acParts);
         }
 
         // clean up duplicate punctuation
@@ -651,15 +905,18 @@ public class AtisBuilder : IAtisBuilder
             var notamStatic = StaticDefinitionJoiner.Join(notamDefinitions, station.NotamsSeparator);
             var notamFree = StaticDefinitionJoiner.Prepare(preset.Notams, notamsCustom);
 
-            notams += string.Join(". ", (station.NotamsBeforeFreeText
+            var notamParts = (station.NotamsBeforeFreeText
                 ? new[] { notamStatic, notamFree }
-                : new[] { notamFree, notamStatic }).Where(s => !string.IsNullOrWhiteSpace(s)));
+                : new[] { notamFree, notamStatic }).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+            notams += station.UseChineseAtis
+                ? JoinChineseBlocks(notamParts)
+                : string.Join(". ", notamParts);
 
             // strip extraneous punctuation
             notams = StaticDefinitionJoiner.Finish(notams, notamsCustom);
 
-            // Add space to end of NOTAMs
-            notams = notams.Trim() + " ";
+            // Add space to end of NOTAMs in English mode
+            notams = station.UseChineseAtis ? notams.Trim() : notams.Trim() + " ";
         }
 
         if (!string.IsNullOrEmpty(notams))
@@ -689,10 +946,20 @@ public class AtisBuilder : IAtisBuilder
         completeWxStringAcars = Regex.Replace(completeWxStringAcars, @"\s+", " ");
         completeWxStringVoice = Regex.Replace(completeWxStringVoice, @"\s+", " ");
 
+        var facilityText = station.UseChineseAtis && !string.IsNullOrWhiteSpace(station.Name)
+            ? station.Name
+            : airportData.Id;
+        var facilityVoice = station.UseChineseAtis && !string.IsNullOrWhiteSpace(station.Name)
+            ? station.Name
+            : airportData.Name;
+        var phoneticLetter = station.UseChineseAtis
+            ? currentAtisLetter.ToPhonetic().ToUpperInvariant()
+            : currentAtisLetter.ToPhonetic();
+
         var variables = new List<AtisVariable>
         {
-            new("FACILITY", airportData.Id, airportData.Name),
-            new("ATIS_LETTER", currentAtisLetter.ToString(), currentAtisLetter.ToPhonetic(),
+            new("FACILITY", facilityText, facilityVoice),
+            new("ATIS_LETTER", currentAtisLetter.ToString(), phoneticLetter,
                 ["LETTER", "ATIS_CODE", "ID"]),
             new("TIME", time.TextAtis, time.VoiceAtis, ["OBS_TIME", "OBSTIME"]),
             new("WIND", surfaceWind.TextAtis, surfaceWind.VoiceAtis, ["SURFACE_WIND"]),
@@ -731,7 +998,8 @@ public class AtisBuilder : IAtisBuilder
                 var trlTemplateVoice = station.AtisFormat.TransitionLevel.Template.Voice;
                 if (trlTemplateVoice != null)
                 {
-                    trlTemplateVoice = TransitionLevelFormatter.Format(trlTemplateVoice, trl.Altitude);
+                    trlTemplateVoice = TransitionLevelFormatter.Format(trlTemplateVoice, trl.Altitude,
+                        station.UseChineseAtis);
                 }
 
                 variables.Add(new AtisVariable("TL", trlTemplateText ?? "", trlTemplateVoice ?? ""));
@@ -748,13 +1016,13 @@ public class AtisBuilder : IAtisBuilder
         if (!string.IsNullOrEmpty(closingTextTemplate))
         {
             closingTextTemplate = Regex.Replace(closingTextTemplate, @"{letter}", currentAtisLetter.ToString());
-            closingTextTemplate = Regex.Replace(closingTextTemplate, @"{letter\|word}", currentAtisLetter.ToPhonetic());
+            closingTextTemplate = Regex.Replace(closingTextTemplate, @"{letter\|word}", phoneticLetter);
         }
 
         if (!string.IsNullOrEmpty(closingVoiceTemplate))
         {
             closingVoiceTemplate = Regex.Replace(closingVoiceTemplate, @"{letter}", currentAtisLetter.ToString());
-            closingVoiceTemplate = Regex.Replace(closingVoiceTemplate, @"{letter\|word}", currentAtisLetter.ToPhonetic());
+            closingVoiceTemplate = Regex.Replace(closingVoiceTemplate, @"{letter\|word}", phoneticLetter);
         }
 
         variables.Add(new AtisVariable("CLOSING", closingTextTemplate ?? "", closingVoiceTemplate ?? ""));
@@ -771,10 +1039,14 @@ public class AtisBuilder : IAtisBuilder
             return variable != null ? variable.Voice ?? "" : ""; // Replace or remove if not found
         });
 
+        var useChinese = station.UseChineseAtis;
+
         // airports and navaid identifiers
         var navdataMatches = Regex.Matches(input, @"\+([A-Z0-9]{3,4})");
         if (navdataMatches.Count > 0)
         {
+            var navBoundary = useChinese ? @"(?<![A-Za-z0-9])" : @"(?<![\w\d])";
+            var navEndBoundary = useChinese ? @"(?![A-Za-z0-9])" : @"(?![\w\d])";
             foreach (Match match in navdataMatches)
             {
                 if (match.Groups.Count == 0)
@@ -783,14 +1055,14 @@ public class AtisBuilder : IAtisBuilder
                 var navaid = _navDataRepository?.GetNavaid(match.Groups[1].Value);
                 if (navaid != null)
                 {
-                    input = Regex.Replace(input, $@"(?<![\w\d]){Regex.Escape(match.Value)}(?![\w\d])", navaid.Name);
+                    input = Regex.Replace(input, $@"{navBoundary}{Regex.Escape(match.Value)}{navEndBoundary}", navaid.Name);
                 }
                 else
                 {
                     var airport = _navDataRepository?.GetAirport(match.Groups[1].Value);
                     if (airport != null)
                     {
-                        input = Regex.Replace(input, $@"(?<![\w\d]){Regex.Escape(match.Value)}(?![\w\d])",
+                        input = Regex.Replace(input, $@"{navBoundary}{Regex.Escape(match.Value)}{navEndBoundary}",
                             airport.Name);
                     }
                 }
@@ -798,63 +1070,100 @@ public class AtisBuilder : IAtisBuilder
         }
 
         // parse zulu times
-        input = Regex.Replace(input, @"([0-9])([0-9])([0-9])([0-8])Z",
-            m => string.Format($"{int.Parse(m.Groups[1].Value).ToSerialFormat()} " +
-                               $"{int.Parse(m.Groups[2].Value).ToSerialFormat()} " +
-                               $"{int.Parse(m.Groups[3].Value).ToSerialFormat()} " +
-                               $"{int.Parse(m.Groups[4].Value).ToSerialFormat()} zulu"));
+        if (useChinese)
+        {
+            input = Regex.Replace(input, @"(?<![A-Za-z0-9])([0-9]{4})Z(?![A-Za-z0-9])",
+                m => $"{m.Groups[1].Value.ToChineseSerialFormat()}UTC");
+        }
+        else
+        {
+            input = Regex.Replace(input, @"([0-9])([0-9])([0-9])([0-8])Z",
+                m => string.Format($"{int.Parse(m.Groups[1].Value).ToSerialFormat()} " +
+                                   $"{int.Parse(m.Groups[2].Value).ToSerialFormat()} " +
+                                   $"{int.Parse(m.Groups[3].Value).ToSerialFormat()} " +
+                                   $"{int.Parse(m.Groups[4].Value).ToSerialFormat()} zulu"));
+        }
 
         // vhf frequencies
         input = Regex.Replace(input, @"(1\d\d\.\d\d?\d?)",
-            m => m.Groups[1].Value.ToSerialFormat(station.UseDecimalTerminology) ?? string.Empty);
+            m => useChinese
+                ? m.Groups[1].Value.ToChineseSerialFormat() ?? string.Empty
+                : m.Groups[1].Value.ToSerialFormat(station.UseDecimalTerminology) ?? string.Empty);
 
         // letters
-        input = Regex.Replace(input, @"\*([A-Z]{1,2}[0-9]{0,2})", m => m.Value.ToAlphaNumericWordGroup()).Trim();
+        input = Regex.Replace(input, @"\*([A-Z]{1,2}[0-9]{0,2})",
+            m => useChinese
+                ? m.Groups[1].Value.ToChineseAlphaNumericWordGroup()
+                : m.Value.ToAlphaNumericWordGroup()).Trim();
 
         // parse taxiways and runways
-        input = TaxiwayRunwayFormatter.Format(input, leadingZero: !station.IsFaaAtis);
+        input = TaxiwayRunwayFormatter.Format(input, leadingZero: !station.IsFaaAtis, useChinese: useChinese);
 
         // parse individual runway: ^18R, ^01C, ^36
         var runwayMatches = Regex.Matches(input, @"\^(0[1-9]|1[0-9]|2[0-9]|3[0-6]|[1-9])([RLC]?)");
         if (runwayMatches.Count > 0)
         {
+            var rwyBoundary = useChinese ? @"(?<![A-Za-z0-9])" : @"(?<![\w\d])";
+            var rwyEndBoundary = useChinese ? @"(?![A-Za-z0-9])" : @"(?![\w\d])";
             foreach (Match rwy in runwayMatches)
             {
-                var designator = "";
-                switch (rwy.Groups[2].Value)
+                string replace;
+                if (useChinese)
                 {
-                    case "L":
-                        designator = "left";
-                        break;
-                    case "R":
-                        designator = "right";
-                        break;
-                    case "C":
-                        designator = "center";
-                        break;
+                    replace = StringExtensions.RwyNumbersToChineseWords(
+                        int.Parse(rwy.Groups[1].Value), rwy.Groups[2].Value, prefix: false);
+                }
+                else
+                {
+                    var designator = rwy.Groups[2].Value switch
+                    {
+                        "L" => "left",
+                        "R" => "right",
+                        "C" => "center",
+                        _ => ""
+                    };
+                    replace = (int.Parse(rwy.Groups[1].Value).ToSerialFormat(leadingZero: !station.IsFaaAtis) + " " +
+                               designator).Trim();
                 }
 
-                var replace = int.Parse(rwy.Groups[1].Value).ToSerialFormat(leadingZero: !station.IsFaaAtis) + " " +
-                              designator;
-                input = Regex.Replace(input, $@"(?<![\w\d]){Regex.Escape(rwy.Value)}(?![\w\d])", replace.Trim());
+                input = Regex.Replace(input, $@"{rwyBoundary}{Regex.Escape(rwy.Value)}{rwyEndBoundary}", replace);
             }
         }
 
-        // read numbers in group format, prefixed with # or surrounded with {}
+        // read numbers in group format, prefixed with * or surrounded with {}
         input = Regex.Replace(input, @"\*(-?[\,0-9]+)",
-            m => int.Parse(m.Groups[1].Value.Replace(",", "")).ToGroupForm());
+            m =>
+            {
+                var n = int.Parse(m.Groups[1].Value.Replace(",", ""));
+                return useChinese ? n.ToChineseGroupForm() : n.ToGroupForm();
+            });
         input = Regex.Replace(input, @"\{(-?[\,0-9]+)\}",
-            m => int.Parse(m.Groups[1].Value.Replace(",", "")).ToGroupForm());
+            m =>
+            {
+                var n = int.Parse(m.Groups[1].Value.Replace(",", ""));
+                return useChinese ? n.ToChineseGroupForm() : n.ToGroupForm();
+            });
 
         // read numbers in serial format
         input = Regex.Replace(input, @"([+-])?([0-9]+\.[0-9]+|[0-9]+|\.[0-9]+)(?![^{]*\})",
-            m => m.Value.ToSerialFormat(station.UseDecimalTerminology) ?? string.Empty);
+            m => useChinese
+                ? m.Value.ToChineseSerialFormat() ?? string.Empty
+                : m.Value.ToSerialFormat(station.UseDecimalTerminology) ?? string.Empty);
 
         input = Regex.Replace(input, @"(?<=\*)(-?[\,0-9]+)", "$1");
         input = Regex.Replace(input, @"(?<=\#)(-?[\,0-9]+)", "$1");
         input = Regex.Replace(input, @"\{(-?[\,0-9]+)\}", "$1");
         input = Regex.Replace(input, @"(?<=\+)([A-Z]{3})", "$1");
         input = Regex.Replace(input, @"(?<=\+)([A-Z]{4})", "$1");
+        if (useChinese)
+        {
+            input = Regex.Replace(input, @"\&", "和");
+            input = Regex.Replace(input, @"\s*/\s*", " ");
+            input = Regex.Replace(input, @"\*", "");
+            input = Regex.Replace(input, @"\^", "");
+            return CleanChinesePunctuation(input);
+        }
+
         input = Regex.Replace(input, @"[!?.]*([!?.])", "$1 "); // clean up duplicate punctuation
         input = Regex.Replace(input, "\\s+([.,!\":])", "$1 ");
         input = Regex.Replace(input, @"\s+", " ");
@@ -864,5 +1173,71 @@ public class AtisBuilder : IAtisBuilder
         input = Regex.Replace(input, @"\^", "");
 
         return input.ToUpper();
+    }
+
+    private static string BuildChineseWeatherString(
+        string surfaceWind, string visibility, string rvr, string presentWeather,
+        string clouds, string temp, string dew, string pressure,
+        string recentWeather, string windshear, string runwayCondition, string trends)
+    {
+        var sentences = new List<string>();
+
+        static void AddSentence(List<string> target, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return;
+
+            var trimmed = value.Trim().TrimEnd('.', '。');
+            if (trimmed.Length > 0)
+                target.Add(trimmed + "。");
+        }
+
+        AddSentence(sentences, surfaceWind);
+        AddSentence(sentences, visibility);
+        AddSentence(sentences, rvr);
+        AddSentence(sentences, presentWeather);
+        AddSentence(sentences, clouds);
+
+        var tempDewPressure = new[] { temp, dew, pressure }
+            .Select(s => s?.Trim().TrimEnd('.', '。', '，') ?? "")
+            .Where(s => s.Length > 0)
+            .ToArray();
+        if (tempDewPressure.Length > 0)
+        {
+            sentences.Add(string.Join("，", tempDewPressure) + "。");
+        }
+
+        AddSentence(sentences, recentWeather);
+        AddSentence(sentences, windshear);
+        AddSentence(sentences, runwayCondition);
+        AddSentence(sentences, trends);
+
+        return string.Concat(sentences);
+    }
+
+    private static string JoinChineseBlocks(string[] parts)
+    {
+        var result = string.Empty;
+        foreach (var raw in parts)
+        {
+            var part = raw.Trim();
+            if (part.Length == 0)
+                continue;
+
+            if (result.Length > 0 && result[^1] is not ('。' or '！' or '？' or '，' or '.' or '!' or '?'))
+                result += "。";
+
+            result += part;
+        }
+
+        return result;
+    }
+
+    private static string CleanChinesePunctuation(string text)
+    {
+        text = Regex.Replace(text, @"[。！？.!?]*([。！？])[.!?。！？]*", "$1");
+        text = Regex.Replace(text, @"\s+([。，！？、；：])", "$1");
+        text = Regex.Replace(text, @"[ \t]+", " ");
+        return text.Trim();
     }
 }

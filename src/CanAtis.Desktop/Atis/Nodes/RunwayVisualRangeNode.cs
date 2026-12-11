@@ -78,14 +78,23 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
 
             var rwyNumber = match.Groups[1].Value;
 
+            var useChinese = Station?.UseChineseAtis == true;
             var format = Station?.AtisFormat.RunwayVisualRange ?? new Profiles.AtisFormat.Nodes.RunwayVisualRange();
             var rwyDesignator = match.Groups[2].Value switch
             {
-                "L" => "left",
-                "R" => "right",
-                "C" => "center",
+                "L" => useChinese ? "左" : "left",
+                "R" => useChinese ? "右" : "right",
+                "C" => useChinese ? "中" : "center",
                 _ => ""
             };
+
+            var isFeet = match.Groups[7].Success;
+            string FormatDist(int value) => useChinese ? value.ToChineseGroupForm() : value.ToGroupForm();
+            string FormatPhrase(string key, string? value = null, string? min = null, string? max = null)
+            {
+                var phrase = Fill(format.GetVoicePhrase(key), value: value, min: min, max: max);
+                return useChinese && isFeet ? phrase.Replace("米", "英尺") : phrase;
+            }
 
             switch (match.Groups[5].Value)
             {
@@ -94,10 +103,10 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                     var minVis = int.Parse(match.Groups[4].Value);
                     var maxVis = int.Parse(match.Groups[6].Value);
 
-                    result.Add(Fill(
-                        format.GetVoicePhrase(match.Groups[3].Value == "M" ? "Variable, less than" : "Variable"),
-                        min: minVis.ToGroupForm(),
-                        max: maxVis.ToGroupForm()));
+                    result.Add(FormatPhrase(
+                        match.Groups[3].Value == "M" ? "Variable, less than" : "Variable",
+                        min: FormatDist(minVis),
+                        max: FormatDist(maxVis)));
                     break;
                 }
 
@@ -106,12 +115,12 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                     var minVis = int.Parse(match.Groups[4].Value);
                     var maxVis = int.Parse(match.Groups[6].Value);
 
-                    result.Add(Fill(
-                        format.GetVoicePhrase(match.Groups[3].Value == "M"
+                    result.Add(FormatPhrase(
+                        match.Groups[3].Value == "M"
                             ? "Variable, less than to greater than"
-                            : "Variable to greater than"),
-                        min: minVis.ToGroupForm(),
-                        max: maxVis.ToGroupForm()));
+                            : "Variable to greater than",
+                        min: FormatDist(minVis),
+                        max: FormatDist(maxVis)));
                     break;
                 }
 
@@ -122,13 +131,13 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
                     switch (match.Groups[3].Value)
                     {
                         case "M":
-                            result.Add(Fill(format.GetVoicePhrase("Less than"), value: vis.ToGroupForm()));
+                            result.Add(FormatPhrase("Less than", value: FormatDist(vis)));
                             break;
                         case "P":
-                            result.Add(Fill(format.GetVoicePhrase("More than"), value: vis.ToGroupForm()));
+                            result.Add(FormatPhrase("More than", value: FormatDist(vis)));
                             break;
                         default:
-                            result.Add(vis.ToGroupForm());
+                            result.Add(useChinese ? $"{FormatDist(vis)}{(isFeet ? "英尺" : "米")}" : FormatDist(vis));
                             break;
                     }
 
@@ -150,13 +159,23 @@ public class RunwayVisualRangeNode : BaseNode<RunwayVisualRange>
             }
 
             var spokenText = Station?.AtisFormat.RunwayVisualRange.SpokenText;
-            var runway = $"Runway {rwyNumber.ToSerialFormat()} {rwyDesignator}";
-            var values = string.Join(" ", result);
-            var sentence = string.Join(" ", new[] { runway, spokenText, values }.Where(x => !string.IsNullOrWhiteSpace(x)));
-            tts.Add($"{sentence}.");
+            if (useChinese)
+            {
+                var runway = $"跑道{rwyNumber.ToChineseSerialFormat()}{rwyDesignator}";
+                var values = string.Join("，", result);
+                tts.Add($"{runway}{spokenText}{values}");
+            }
+            else
+            {
+                var runway = $"Runway {rwyNumber.ToSerialFormat()} {rwyDesignator}";
+                var values = string.Join(" ", result);
+                var sentence = string.Join(" ", new[] { runway, spokenText, values }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                tts.Add($"{sentence}.");
+            }
         }
 
-        TextAtis = string.Join(" ", acars);
-        VoiceAtis = string.Join(" ", tts).TrimEnd('.');
+        var isChinese = Station?.UseChineseAtis == true;
+        TextAtis = string.Join(isChinese ? "，" : " ", acars);
+        VoiceAtis = isChinese ? string.Join("，", tts) : string.Join(" ", tts).TrimEnd('.');
     }
 }

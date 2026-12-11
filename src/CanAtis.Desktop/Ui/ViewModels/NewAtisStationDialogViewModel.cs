@@ -21,6 +21,7 @@ public class NewAtisStationDialogViewModel : ReactiveViewModelBase, IDisposable
     private string? _stationName;
     private string? _frequency;
     private AtisType _atisType = AtisType.Combined;
+    private bool _useChineseAtis;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NewAtisStationDialogViewModel"/> class.
@@ -89,6 +90,15 @@ public class NewAtisStationDialogViewModel : ReactiveViewModelBase, IDisposable
     {
         get => _atisType;
         set => this.RaiseAndSetIfChanged(ref _atisType, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to initialize the station with Chinese ATIS defaults.
+    /// </summary>
+    public bool UseChineseAtis
+    {
+        get => _useChineseAtis;
+        set => this.RaiseAndSetIfChanged(ref _useChineseAtis, value);
     }
 
     /// <inheritdoc />
