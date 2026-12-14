@@ -151,7 +151,7 @@ ZIP is published.
 Releases 3.0.4 and earlier do not provide the ZIP required by that mapping.
 
 At startup, portable and single-file clients check the CAN API JSON endpoint
-`https://ceruleanavi.net/api/v1/clients/latest?client=atis-for-can&version=<current>`.
+`https://api.ceruleanavi.net/api/v1/clients/latest?client=atis-for-can&version=<current>`.
 Only `update.available: true` with a newer version prompts the user. Accepting
 opens `https://api.ceruleanavi.net/api/v1/clients/download/atis-for-can?v=<version>`.
 The client does not download, install, restart, or downgrade itself.
