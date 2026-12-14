@@ -66,7 +66,7 @@ public class AuthTokenManager : IAuthTokenManager, IDisposable
         var jsonRequest = JsonSerializer.Serialize(request, SourceGenerationContext.NewDefault.JsonObject);
 
         var response = await _downloader.PostJsonResponse(
-            "https://ceruleanavi.net/api/v1/public/auth", jsonRequest,
+            "https://api.ceruleanavi.net/api/v1/public/auth", jsonRequest,
             cancellationToken: cancellationToken);
         {
             try

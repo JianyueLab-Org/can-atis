@@ -36,7 +36,7 @@ public class AppConfigurationProvider : IAppConfigurationProvider
     /// Gets the URL of the client update feed. The <c>VATIS_VERSION_URL</c> environment variable overrides the
     /// configured value, which allows testing the update process against a local server.
     /// </summary>
-    public string VersionUrl => "https://ceruleanavi.net/api/v1/clients/latest?client=atis-for-can";
+    public string VersionUrl => "https://api.ceruleanavi.net/api/v1/clients/latest?client=atis-for-can";
 
     /// <inheritdoc />
     public string MetarUrl => "https://data.ceruleanavi.net/v1/data.json";
@@ -54,7 +54,7 @@ public class AppConfigurationProvider : IAppConfigurationProvider
     public string TextToSpeechUrl => "";
 
     /// <inheritdoc />
-    public string DigitalAtisApiUrl => "https://ceruleanavi.net/api/v1/atis";
+    public string DigitalAtisApiUrl => "https://api.ceruleanavi.net/api/v1/atis";
 
     /// <inheritdoc />
     public async Task Initialize()
