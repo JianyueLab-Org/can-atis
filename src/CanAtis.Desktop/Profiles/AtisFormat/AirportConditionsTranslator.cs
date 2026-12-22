@@ -17,7 +17,7 @@ namespace CanAtis.Profiles.AtisFormat;
 public static partial class AirportConditionsTranslator
 {
     private const string RwyToken = @"\^?(?:0?[1-9]|[1-2][0-9]|3[0-6])[LRC]?";
-    private const string RwyList = @"\^?(?:0?[1-9]|[1-2][0-9]|3[0-6])[LRC]?(?:\s*(?:,|/|、|和|及|AND)\s*\^?(?:0?[1-9]|[1-2][0-9]|3[0-6])[LRC]?)*";
+    private const string RwyList = @"\^?(?:0?[1-9]|[1-2][0-9]|3[0-6])[LRC]?(?:\s*(?:,|，|/|、|和|及|AND)\s*\^?(?:0?[1-9]|[1-2][0-9]|3[0-6])[LRC]?)*";
     private const string TwyToken = @"\*?[A-Za-z]{1,2}\d{0,2}";
     private const string AltToken = @"\{?\d+\}?";
 
@@ -119,7 +119,10 @@ public static partial class AirportConditionsTranslator
                 continue;
             }
 
-            var clauses = trimmedSentence.Split(['，', ','], StringSplitOptions.RemoveEmptyEntries);
+            // Keep commas inside runway lists (e.g. "跑道18L，18R关闭") attached to the same clause.
+            var clauses = Regex.Split(trimmedSentence,
+                $@"(?<!(?<![0-9A-Za-z.]){RwyToken}\s*)[,，]|[,，](?!\s*{RwyToken}\s*(?:[,，/、和及]|AND|用于|关闭|干|潮湿|湿|积雪|结冰|使用中?$|预期|预计|$))",
+                RegexOptions.IgnoreCase);
             var translatedClauses = new List<string>(clauses.Length);
             foreach (var clause in clauses)
             {
@@ -544,7 +547,7 @@ public static partial class AirportConditionsTranslator
 
     private static (string Formatted, bool IsPlural) FormatRunwayListToEn(string raw)
     {
-        var items = Regex.Split(raw, @"\s*(?:,|/|、|和|及|AND)\s*", RegexOptions.IgnoreCase)
+        var items = Regex.Split(raw, @"\s*(?:,|，|/|、|和|及|AND)\s*", RegexOptions.IgnoreCase)
             .Select(CleanRunway)
             .Where(s => s.Length > 0)
             .ToList();
@@ -557,7 +560,7 @@ public static partial class AirportConditionsTranslator
 
     private static string FormatRunwayListToZh(string raw)
     {
-        var items = Regex.Split(raw, @"\s*(?:,|/|、|和|及|AND)\s*", RegexOptions.IgnoreCase)
+        var items = Regex.Split(raw, @"\s*(?:,|，|/|、|和|及|AND)\s*", RegexOptions.IgnoreCase)
             .Select(CleanRunway)
             .Where(s => s.Length > 0)
             .ToList();
