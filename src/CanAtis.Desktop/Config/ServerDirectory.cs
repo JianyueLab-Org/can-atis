@@ -5,7 +5,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -115,12 +114,12 @@ public static class ServerDirectory
     }
 
     /// <summary>
-    /// Checks a host name entered by hand or read from the config file.
+    /// Checks that a host from the server directory or the config file is a bare DNS name or IP address.
     /// </summary>
     /// <param name="host">The host name.</param>
     /// <returns>Whether it can be used as an endpoint host.</returns>
     public static bool IsValidHost(string? host) =>
-        !string.IsNullOrWhiteSpace(host) && !host.Any(char.IsWhiteSpace) && !host.Contains("://");
+        Uri.CheckHostName(host) is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
 
     private static List<ServerEntry> Read(JsonElement data, string kind)
     {

@@ -42,4 +42,19 @@ public class ServerDirectoryTests
         using var doc = JsonDocument.Parse(json);
         Assert.Throws<FormatException>(() => ServerDirectory.Parse(doc.RootElement));
     }
+
+    [Theory]
+    [InlineData("fsd.ceruleanavi.net", true)]
+    [InlineData("localhost", true)]
+    [InlineData("192.0.2.1", true)]
+    [InlineData("2001:db8::1", true)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("fsd example.com", false)]
+    [InlineData("https://fsd.example.com", false)]
+    [InlineData("fsd.example.com:6809", false)]
+    [InlineData("fsd.example.com/path", false)]
+    [InlineData("???", false)]
+    public void ValidatesHost(string? host, bool expected) =>
+        Assert.Equal(expected, ServerDirectory.IsValidHost(host));
 }
