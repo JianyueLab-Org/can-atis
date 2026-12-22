@@ -893,6 +893,57 @@ public class ChineseAtisTests
         Assert.Contains("预期ILS/DME进近，备用VOR/DME进近，跑道08/26。", zhText);
     }
 
+    [Theory]
+    [InlineData("跑道18L，18R关闭。", "RUNWAYS 18L AND 18R CLOSED.")]
+    [InlineData("使用跑道36L,36R,01。", "RUNWAYS 36L, 36R AND 01 IN USE.")]
+    [InlineData("使用跑道36L，36R跑道关闭。", "RUNWAY 36L IN USE, RUNWAY 36R CLOSED.")]
+    [InlineData("预期ILS进近跑道36L，修正海压1018，跑道01关闭。", "EXPECT ILS APPROACH RUNWAY 36L, QNH 1018, RUNWAY 01 CLOSED.")]
+    public void AirportConditionsTranslator_HandlesCommaSeparatedRunwayLists(string zh, string en)
+    {
+        Assert.Equal(en, AirportConditionsTranslator.TranslateToEnglish(zh));
+    }
+
+    [Fact]
+    public async Task ChineseTextAtis_RendersUndeterminedVerticalVisibility()
+    {
+        var station = new AtisStation { Identifier = "ZBAA", Name = "北京", AtisType = AtisType.Combined };
+        ChineseAtisFormat.ApplyTo(station);
+        var preset = new AtisPreset { ChineseTemplate = ChineseAtisFormat.DefaultPresetTemplate, Template = "[WX]" };
+        var metar = new MetarDecoder().ParseNotStrict("ZBAA 101000Z 00000MPS 0200 FG VV/// M03/M03 Q1010 NOSIG");
+        var builder = new AtisBuilder(null!, new FakeNavData(), null!, new FakeMetarRepository(), null!);
+
+        var text = (await builder.BuildTextAtis(station, preset, 'K', metar, CancellationToken.None))!;
+
+        Assert.Contains("垂直能见度未测。", text);
+        Assert.DoesNotContain("{", text);
+    }
+
+    [AvaloniaFact]
+    public void Sandbox_ReloadsEnglishTextWhenPresetChangesWhileBilingualIsOff()
+    {
+        var station = new AtisStation { Identifier = "ZBAA", Name = "Beijing", UseChineseAtis = true };
+        var first = new AtisPreset { Name = "A", EnglishAirportConditions = "FIRST AC", EnglishNotams = "FIRST NOTAM" };
+        var second = new AtisPreset { Name = "B", EnglishAirportConditions = "SECOND AC", EnglishNotams = "SECOND NOTAM" };
+        var sandbox = new SandboxViewModel(null!, null!, new FakeMetarRepository(), null!, new FakeSessionManager(), null!)
+        {
+            SelectedStation = station,
+            DialogOwner = new FakeDialogOwner(),
+        };
+
+        sandbox.SelectedPresetChangedCommand.Execute(first).Subscribe();
+        Assert.Equal("FIRST AC", sandbox.EnglishAirportConditionsTextDocument!.Text);
+
+        station.UseChineseAtis = false;
+        sandbox.SelectedPresetChangedCommand.Execute(second).Subscribe();
+        station.UseChineseAtis = true;
+        sandbox.NotifyUseChineseAtisChanged();
+
+        Assert.Equal("SECOND AC", sandbox.EnglishAirportConditionsTextDocument!.Text);
+        Assert.Equal("SECOND NOTAM", sandbox.EnglishNotamsTextDocument!.Text);
+    }
+
+    private sealed class FakeDialogOwner : CanAtis.Ui.IDialogOwner;
+
     private sealed class FakeTtsService : ITextToSpeechService
     {
         private int _callIndex;

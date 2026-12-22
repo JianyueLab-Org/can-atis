@@ -181,7 +181,8 @@ public class CloudNode : BaseNode<CloudLayer>
 
         if (layer.BaseHeight == null)
         {
-            template = Regex.Replace(template, "{altitude}",
+            // Also match {altitude:N}, and drop a trailing metric unit since there is no height to measure.
+            template = Regex.Replace(template, @"\{altitude(?::\d+)?\}米?",
                 GetUndeterminedLayer(layer).Text,
                 RegexOptions.IgnoreCase);
         }

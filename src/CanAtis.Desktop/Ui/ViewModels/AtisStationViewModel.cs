@@ -2807,8 +2807,9 @@ public class AtisStationViewModel : ReactiveViewModelBase, IDisposable, ISpokenT
             }
         }
 
-        if (UseChineseAtis && EnglishNotamsTextDocument != null &&
-            (presetChanged || string.IsNullOrEmpty(EnglishNotamsTextDocument.Text)))
+        // Reload on every preset change, even while bilingual mode is off, so enabling it never shows another preset's text.
+        if (EnglishNotamsTextDocument != null &&
+            (presetChanged || (UseChineseAtis && string.IsNullOrEmpty(EnglishNotamsTextDocument.Text))))
         {
             _isSyncingNotams = true;
             try
@@ -2912,8 +2913,9 @@ public class AtisStationViewModel : ReactiveViewModelBase, IDisposable, ISpokenT
             }
         }
 
-        if (UseChineseAtis && EnglishAirportConditionsTextDocument != null &&
-            (presetChanged || string.IsNullOrEmpty(EnglishAirportConditionsTextDocument.Text)))
+        // Reload on every preset change, even while bilingual mode is off, so enabling it never shows another preset's text.
+        if (EnglishAirportConditionsTextDocument != null &&
+            (presetChanged || (UseChineseAtis && string.IsNullOrEmpty(EnglishAirportConditionsTextDocument.Text))))
         {
             _isSyncingAirportConditions = true;
             try
