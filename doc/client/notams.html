@@ -12,6 +12,7 @@
 <li><a href="#_1">新建与管理</a></li>
 <li><a href="#_2">插入顺序</a></li>
 <li><a href="#_3">分隔符</a></li>
+<li><a href="#_4">中英双语切换与自动翻译</a></li>
 </ul>
 </div>
 </details><h1 id="notams">航行通告（NOTAMs）</h1>
@@ -25,7 +26,9 @@
 <p>例如第二条后设置 <code>...</code>：</p>
 <pre><code class="language-text">ASDE-X SYSTEM IN USE. ACTIVATE TRANSPONDER WITH MODE C ON ALL TWYS AND RWYS... READBACK ALL RWY HOLD SHORT INSTRUCTIONS
 </code></pre>
-<p>空格和标点都按实际输入使用。默认状态会合并重复标点，自定义后不再自动整理；避免消息末尾与分隔符重复添加句号。</p><h2 id="reference-images">操作截图参考</h2><p>以下为上游原版截图，保留英文标签。用于定位操作；品牌、登录字段与网络行为以本页 CAN 说明为准。</p><figure><img loading="lazy" src="../assets/images/NotamsDialog.png" alt="航行通告：原版界面操作参考 NotamsDialog.png"><figcaption>原版界面参考 · NotamsDialog.png</figcaption></figure><figure><img loading="lazy" src="../assets/images/StaticDefinitionEditorDialog_Notam.png" alt="航行通告：原版界面操作参考 StaticDefinitionEditorDialog_Notam.png"><figcaption>原版界面参考 · StaticDefinitionEditorDialog_Notam.png</figcaption></figure>
+<p>空格和标点都按实际输入使用。默认状态会合并重复标点，自定义后不再自动整理；避免消息末尾与分隔符重复添加句号。</p>
+<h2 id="_4">中英双语切换与自动翻译</h2>
+<p>席位启用 <strong>中英双语 ATIS</strong> 时，<strong>航行通告</strong>标题栏同样提供 <strong>中文 ⇄ 切英文 / 英文 ⇄ 切中文</strong> 切换按钮、<strong>自动翻译</strong>复选框（默认关闭，开启后仅中→英单向同步）以及 <strong>译→英 / 译→中</strong> 手动翻译按钮，分别保存至 <code>notams</code> 与 <code>englishNotams</code>，并复用与<a href="airport-conditions.html">机场运行情况</a>相同的离线民航用语翻译规则；英文留空时生成双语通播会自动翻译中文正文。</p><h2 id="reference-images">操作截图参考</h2><p>以下为上游原版截图，保留英文标签。用于定位操作；品牌、登录字段与网络行为以本页 CAN 说明为准。</p><figure><img loading="lazy" src="../assets/images/NotamsDialog.png" alt="航行通告：原版界面操作参考 NotamsDialog.png"><figcaption>原版界面参考 · NotamsDialog.png</figcaption></figure><figure><img loading="lazy" src="../assets/images/StaticDefinitionEditorDialog_Notam.png" alt="航行通告：原版界面操作参考 StaticDefinitionEditorDialog_Notam.png"><figcaption>原版界面参考 · StaticDefinitionEditorDialog_Notam.png</figcaption></figure>
 <div class="pager"><a href="airport-conditions.html">上一页：机场运行情况</a><a href="voice-record-atis.html">下一页：人工录制 ATIS</a></div></article>
 <footer>ATIS for CAN 中文改编文档 · <a href="https://vatis.app/docs/client/notams.html">查看对应原文及原版截图</a> · <a href="#top">返回顶部</a><br>
 依据 vATIS 文档改编；CAN 功能状态以当前发布版本为准。此站不是 vATIS 官方文档。</footer></main>

@@ -80,6 +80,50 @@ public static class StringExtensions
     }
 
     /// <summary>
+    /// Converts a string (e.g. "S7", "F") to ICAO phonetic letters followed by Chinese aviation serial digits
+    /// (e.g. "Sierra 拐", "Foxtrot").
+    /// </summary>
+    /// <param name="s">The string to convert.</param>
+    /// <returns>The spoken Chinese aviation alphanumeric group.</returns>
+    public static string ToChineseAlphaNumericWordGroup(this string s)
+    {
+        var upper = s.ToUpperInvariant();
+        var alpha = new string(upper.Where(char.IsLetter).ToArray());
+        var num = new string(upper.Where(char.IsDigit).ToArray());
+        var letters = string.Join(" ", alpha.Where(Alphabet.ContainsKey).Select(x => Alphabet[x]));
+
+        if (num.Length > 0)
+        {
+            var digits = num.ToChineseSerialFormat();
+            return string.IsNullOrEmpty(letters) ? digits ?? string.Empty : $"{letters} {digits}";
+        }
+
+        return letters;
+    }
+
+    /// <summary>
+    /// Translates a runway number and optional side designator into Chinese aviation voice format
+    /// (e.g. 36L -> "跑道三六左", 01 -> "跑道洞幺").
+    /// </summary>
+    /// <param name="number">The runway number (1-36).</param>
+    /// <param name="identifier">Optional runway designator (L, R, C).</param>
+    /// <param name="prefix">Whether to prefix with "跑道".</param>
+    /// <returns>The Chinese runway phrase.</returns>
+    public static string RwyNumbersToChineseWords(int number, string identifier, bool prefix = false)
+    {
+        var numWords = number.ToChineseSerialFormat(leadingZero: true);
+        var side = identifier.ToUpperInvariant() switch
+        {
+            "L" => "左",
+            "R" => "右",
+            "C" => "中",
+            _ => string.Empty,
+        };
+
+        return prefix ? $"跑道{numWords}{side}" : $"{numWords}{side}";
+    }
+
+    /// <summary>
     /// Converts a string to a phonetic representation.
     /// </summary>
     /// <param name="x">The character to convert.</param>

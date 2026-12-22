@@ -115,9 +115,11 @@
 	</ControlTheme>
 
 	<ControlTheme x:Key="HyperlinkButton" TargetType="Button">
+		<Setter Property="MinHeight" Value="0"/>
+		<Setter Property="VerticalContentAlignment" Value="Center"/>
 		<Setter Property="Template">
 			<ControlTemplate>
-				<TextBlock Text="{TemplateBinding Content}" Foreground="#d9d9d9">
+				<TextBlock Text="{TemplateBinding Content}" Foreground="#d9d9d9" VerticalAlignment="Center">
 					<TextBlock.Styles>
 						<Style Selector="TextBlock:pointerover">
 							<Setter Property="Foreground" Value="White"/>
@@ -129,12 +131,17 @@
 		</Setter>
 		<Setter Property="Background" Value="Transparent"/>
 		<Setter Property="BorderThickness" Value="0"/>
+		<Style Selector="^:disabled">
+			<Setter Property="Opacity" Value="0.4"/>
+		</Style>
 	</ControlTheme>
 
 	<ControlTheme x:Key="HyperlinkButtonSave" TargetType="Button">
+		<Setter Property="MinHeight" Value="0"/>
+		<Setter Property="VerticalContentAlignment" Value="Center"/>
 		<Setter Property="Template">
 			<ControlTemplate>
-				<TextBlock Text="{TemplateBinding Content}" Foreground="Coral">
+				<TextBlock Text="{TemplateBinding Content}" Foreground="Coral" VerticalAlignment="Center">
 					<TextBlock.Styles>
 						<Style Selector="TextBlock:pointerover">
 							<Setter Property="Foreground" Value="#ff9973"/>

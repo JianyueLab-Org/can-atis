@@ -26,6 +26,7 @@ using CanAtis.Atis.Extensions;
 using CanAtis.Events;
 using CanAtis.Events.EventBus;
 using CanAtis.Profiles;
+using CanAtis.Profiles.AtisFormat;
 using CanAtis.Profiles.Models;
 using CanAtis.Sessions;
 using CanAtis.Ui.Common;
@@ -64,6 +65,7 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
     private string _externalGeneratorApproaches = string.Empty;
     private string _externalGeneratorRemarks = string.Empty;
     private string _atisTemplateText = string.Empty;
+    private string _chineseAtisTemplateText = string.Empty;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PresetsViewModel"/> class.
@@ -354,6 +356,19 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
         }
     }
 
+    /// <summary>
+    /// Gets or sets the Chinese ATIS template text document.
+    /// </summary>
+    public string ChineseAtisTemplateText
+    {
+        get => _chineseAtisTemplateText;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _chineseAtisTemplateText, value);
+            _changeTracker.TrackChange(nameof(ChineseAtisTemplateText), value);
+        }
+    }
+
     /// <inheritdoc/>
     public IReadOnlyDictionary<string, string> BuiltInContractions => _atisBuilder.BuiltInContractions;
 
@@ -400,6 +415,11 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
         if (SelectedPreset.Template != AtisTemplateText)
         {
             SelectedPreset.Template = AtisTemplateText;
+        }
+
+        if ((SelectedPreset.ChineseTemplate ?? string.Empty) != ChineseAtisTemplateText)
+        {
+            SelectedPreset.ChineseTemplate = ChineseAtisTemplateText;
         }
 
         if (SelectedPreset is { ExternalGenerator: not null })
@@ -766,6 +786,7 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
 
         SelectedPreset = preset;
         AtisTemplateText = SelectedPreset?.Template ?? string.Empty;
+        ChineseAtisTemplateText = SelectedPreset?.ChineseTemplate ?? string.Empty;
 
         if (SelectedPreset?.ExternalGenerator != null)
         {
@@ -833,7 +854,12 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
                                     ? SelectedStation.Presets.Select(x => x.Ordinal).Max() + 1
                                     : 0,
                                 Name = context.UserValue.Trim(),
-                                Template = "[FACILITY] ATIS INFO [ATIS_CODE] [TIME]. [WX]. [ARPT_COND] [NOTAMS]",
+                                Template = SelectedStation.UseChineseAtis
+                                    ? "[FACILITY] INFORMATION [ATIS_CODE], [TIME]. [ARPT_COND] [WX]. [TL] [NOTAMS]"
+                                    : "[FACILITY] ATIS INFO [ATIS_CODE] [TIME]. [WX]. [ARPT_COND] [NOTAMS]",
+                                ChineseTemplate = SelectedStation.UseChineseAtis
+                                    ? ChineseAtisFormat.DefaultPresetTemplate
+                                    : string.Empty,
                             };
                             SelectedStation.Presets.Add(preset);
                             if (_sessionManager.CurrentProfile != null)
@@ -860,6 +886,7 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
             SelectedPreset = null;
             UseExternalAtisGenerator = false;
             AtisTemplateText = string.Empty;
+            ChineseAtisTemplateText = string.Empty;
             Presets = new ObservableCollection<AtisPreset>(SelectedStation.Presets);
             EventBus.Instance.Publish(new StationPresetsChanged(SelectedStation.Id));
             _changeTracker.ResetChanges();
@@ -879,6 +906,7 @@ public class PresetsViewModel : ReactiveViewModelBase, IDisposable, ISpokenTextS
         Presets = new ObservableCollection<AtisPreset>(station.Presets);
         UseExternalAtisGenerator = false;
         AtisTemplateText = "";
+        ChineseAtisTemplateText = "";
         ExternalGeneratorTextUrl = "";
         ExternalGeneratorArrivalRunways = "";
         ExternalGeneratorDepartureRunways = "";

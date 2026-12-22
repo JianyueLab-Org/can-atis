@@ -10,6 +10,7 @@
 <details class="toc"><summary>本页目录</summary><div class="toc">
 <ul>
 <li><a href="#_2">基本字段</a></li>
+<li><a href="#atis">中英双语 ATIS</a></li>
 <li><a href="#ids-endpoint">IDS Endpoint</a></li>
 <li><a href="#metar">自定义 METAR 来源</a></li>
 <li><a href="#_3">按字母轮换音色</a></li>
@@ -41,7 +42,7 @@
 </tr>
 <tr>
 <td>Text to Speech</td>
-<td>在线合成；CAN 公共 TTS 后端尚未配置，能看到音色不代表可用</td>
+<td>在线 CAN TTS 合成，或在 Windows 上选用 <code>Windows:</code> 开头的本地 SAPI 离线语音（支持中文等系统已安装语言）</td>
 </tr>
 <tr>
 <td>Voice Recorded</td>
@@ -56,6 +57,10 @@
 <td>选择本地语音包拼接播报</td>
 </tr>
 <tr>
+<td>中英双语 ATIS</td>
+<td>启用中国民航中英双语通播（先中文后英文）；已有席位切换时会弹窗确认是否替换/恢复格式</td>
+</tr>
+<tr>
 <td>Use decimal terminology</td>
 <td>小数点读作 DECIMAL，而不是 POINT</td>
 </tr>
@@ -66,6 +71,13 @@
 </tbody>
 </table>
 <p>原版 <code>Default</code> 音色类似 FAA D-ATIS，但该模型不随 CAN 客户端分发。语音服务状态见<a href="../../faq.html">FAQ</a>。</p>
+<h2 id="atis">中英双语 ATIS</h2>
+<p>新建席位时勾选 <strong>中英双语 ATIS</strong> 会套用符合 <strong>MH/T 4034—2012</strong> 通播顺序与 <strong>MH/T 4014</strong> 无线电通话用语的中文默认格式（<code>ChineseAtisFormat</code>，如 <code>0</code>/<code>1</code>/<code>2</code>/<code>7</code> 逐位读作 <code>洞</code>/<code>幺</code>/<code>两</code>/<code>拐</code>、<code>{1200}</code> 按整百/整千读作「一千二百」、中文气象解码等）。在已有席位上勾选或取消该选项并保存/应用时，会弹窗确认是否替换默认格式或恢复此前自动备份的原语言格式；选择「否」会保留当前格式设置。</p>
+<ul>
+<li><strong>播报顺序与传输</strong>：始终先播报中文、再播报英文；合成语音两段之间自动插入 1 秒 48 kHz 单声道静音，FSD 文字以换行分隔并按 UTF-8 每行不超过 64 字符自动折行（纯英文多行文本保留原有换行）。</li>
+<li><strong>音色路由</strong>：选择 <code>Windows:</code> 本地中文语音时，中文半段使用该语音，英文半段自动选择系统已安装的 Windows 英文 SAPI 语音；选择 CAN TTS 语音时，勾选双语会保留该音色用于英文半段，中文半段自动切换至系统已安装的 Windows 中文 SAPI 语音。若未安装 Windows 中文 SAPI 语音、运行在非 Windows 平台，或选择了 WAV 语音包，将直接报错提示，不会回退到英文音色或把中文交给英文引擎。</li>
+<li><strong>配合使用</strong>：在<a href="presets.html">预设与模板</a>可分别编辑英文与中文模板；在<a href="../airport-conditions.html">机场运行情况</a>、<a href="../notams.html">航行通告</a>及<a href="sandbox.html">沙盒测试</a>可通过标题栏按钮切换中英文、按需开启中→英单向自动翻译或手动触发双向翻译。</li>
+</ul>
 <h2 id="ids-endpoint">IDS Endpoint</h2>
 <p>可填写兼容 IDS 的 HTTP 接口，客户端在更新时提交以下字段：</p>
 <pre><code class="language-json">{

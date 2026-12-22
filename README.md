@@ -19,7 +19,7 @@ CAN.
 - METAR processing and ATIS letter management
 - CAN FSD connection for controller/ATIS presence and text ATIS replies
 - CAN Mumble voice integration
-- English and Chinese ATIS content support
+- English-only and bilingual Chinese/English ATIS (MH/T 4034-2012 order & MH/T 4014 phraseology), with side-by-side templates and toggled, offline auto-translated airport conditions and NOTAMs
 - Dark CAN-themed Avalonia UI
 - Local bundled airport data for first launch and offline configuration
 - Compact CAN client UI adapted from [can-client-ui](https://github.com/JianyueLab-Org/can-client-ui)
@@ -63,6 +63,16 @@ installed in Windows Speech (including Chinese).
 
 `CAN_TTS_URL` and `CAN_TTS_VOICES_URL` override the endpoints, for example
 `http://127.0.0.1:8080/speech/synthesize` for a local can-tts instance.
+
+## Bilingual Chinese/English ATIS
+
+Enable **中英双语 ATIS** when creating a station to initialize it with CAAC defaults (`ChineseAtisFormat`) following MH/T 4034-2012 broadcast order and MH/T 4014 radiotelephony pronunciation (serial digits read `0`/`1`/`2`/`7` as `洞`/`幺`/`两`/`拐`, `{...}` group-form altitudes such as `{1200}` read in hundreds/thousands, runway/taxiway phrasing, and Chinese METAR decoding). Toggling the setting on an existing station prompts before replacing formatting and separators, and backs up the current configuration so switching back can restore it.
+
+- **Broadcast order and transport**: Bilingual output is always Chinese followed by English—separated by 1 second of 48 kHz mono silence for synthesized voice audio, and newline-separated UTF-8 wrapped to 64 characters or fewer per line for FSD text (English-only multi-line text keeps its existing line breaks).
+- **Voice routing**: If a local `Windows: ` Chinese voice is chosen, it synthesizes the Chinese half and an installed English Windows SAPI voice is picked automatically for the English half. If a CAN TTS voice is chosen, enabling bilingual mode keeps that selection for the English half while the Chinese half routes to an installed Chinese Windows SAPI voice. Missing Chinese Windows SAPI voices, non-Windows platforms, and WAV voice pack mode fail with an error rather than falling back to an English voice.
+- **Separate templates**: **通播配置 → 预设** displays `ATIS Template:` (English) beside `中文 ATIS Template:` (saved in each preset's `chineseTemplate`). Leaving `中文 ATIS Template:` blank keeps legacy single-template behavior; leaving the English template blank falls back to the built-in companion English template.
+- **Bilingual airport conditions and NOTAMs**: On bilingual stations, both the main station panel and **通播配置 → 沙盒** add a header toggle (`中文 ⇄ 切英文` / `英文 ⇄ 切中文`), an **自动翻译** checkbox (off by default; when enabled, syncs Chinese edits one-way to English without overwriting manual Chinese text when editing English), and manual **译→英** / **译→中** buttons for **机场情况** (`englishAirportConditions`) and **航行通告** (`englishNotams`). The offline rule-based translator (`AirportConditionsTranslator`) covers common CAAC/ICAO operational phrases and preserves unrecognized text for manual editing; when an English field is left blank, `AtisBuilder` auto-translates the Chinese text.
+- **NOTAM prefix**: Bilingual stations omit the `NOTAMS...` / `NOTICES TO AIR MISSIONS:` prefix in both the Chinese and English halves; English-only stations keep the default prefix.
 
 ## Build on Windows
 

@@ -52,14 +52,16 @@ public class PresentWeatherNode : BaseNode<WeatherPhenomenon>
         if (voiceTemplate != null)
         {
             VoiceAtis = voiceAtis.Count > 0
-                ? Regex.Replace(voiceTemplate, "{weather}", string.Join(", ", voiceAtis), RegexOptions.IgnoreCase)
+                ? Regex.Replace(voiceTemplate, "{weather}",
+                    string.Join(Station.UseChineseAtis ? "，" : ", ", voiceAtis), RegexOptions.IgnoreCase)
                 : string.Empty;
         }
 
         if (textTemplate != null)
         {
             TextAtis = textAtis.Count > 0
-                ? Regex.Replace(textTemplate, "{weather}", string.Join(" ", textAtis), RegexOptions.IgnoreCase)
+                ? Regex.Replace(textTemplate, "{weather}",
+                    string.Join(Station.UseChineseAtis ? "，" : " ", textAtis), RegexOptions.IgnoreCase)
                 : string.Empty;
         }
     }

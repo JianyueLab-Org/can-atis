@@ -86,14 +86,44 @@ public static class TaxiwayRunwayFormatter
     private static readonly Regex s_bareRunway = new(
         $@"(?<![\w.^*+#])({RunwayId})([LRC])\b(?![.]?[0-9])", RegexOptions.Compiled);
 
+    private static readonly Regex s_chineseRunwayList = new(
+        $@"(?:跑道|(?<![A-Za-z0-9])(?:RWYS?|RUNWAYS?)\b)\s*(?<num>{RunwayId})(?<ltr>[LRC]?)(?![0-9A-Za-z])" +
+        $@"(?<items>(?:(?:\s*[、,/]\s*|\s*(?:和|与|AND|&)\s*){RunwayId}[LRC]?(?![0-9A-Za-z]))*)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex s_chineseRunwayItem = new(
+        $@"(\s*[、,/]\s*|\s*(?:和|与|AND|&)\s*)({RunwayId})([LRC]?)(?![0-9A-Za-z])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex s_chineseBareRunway = new(
+        $@"(?<![A-Za-z0-9.^*+#])({RunwayId})([LRC])(?![A-Za-z0-9.])",
+        RegexOptions.Compiled);
+
+    private static readonly Regex s_chineseTaxiwayBetween = new(
+        @"(?<![A-Za-z0-9])(?<id1>[A-Z]{1,2}[0-9]{0,2})(?<sep>与|和|至|到)(?<id2>[A-Z]{1,2}[0-9]{0,2})(?=之间)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex s_chineseTaxiwayBeforeKeyword = new(
+        @"(?<![A-Za-z0-9])(?<id>[A-Z]{1,2}\s?[0-9]{1,2}|[A-Z])\s*滑行道",
+        RegexOptions.Compiled);
+
+    private static readonly Regex s_chineseTaxiwayAfterKeyword = new(
+        @"(?<![A-Za-z0-9])(?:TWYS?|TAXIWAYS?)\s+(?<id>[A-Z]{1,2}\s?[0-9]{0,2})(?![A-Za-z0-9])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     /// <summary>
     /// Replaces taxiway and runway identifiers in the given text with their spoken form.
     /// </summary>
-    /// <param name="input">The upper-case text to convert.</param>
+    /// <param name="input">The text to convert.</param>
     /// <param name="leadingZero">Whether single digit runways are prefixed with "zero".</param>
+    /// <param name="useChinese">Whether to format runway and taxiway identifiers in Chinese aviation phraseology.</param>
     /// <returns>The converted text.</returns>
-    public static string Format(string input, bool leadingZero)
+    public static string Format(string input, bool leadingZero, bool useChinese = false)
     {
+        if (useChinese)
+        {
+            return FormatChinese(input);
+        }
         // between-phrases first: they accept identifiers without a TWY keyword
         input = s_between.Replace(input, m =>
         {
@@ -173,6 +203,38 @@ public static class TaxiwayRunwayFormatter
         input = s_bareRunway.Replace(input, m =>
             StringExtensions.RwyNumbersToWords(int.Parse(m.Groups[1].Value), m.Groups[2].Value,
                 leadingZero: leadingZero));
+
+        return input;
+    }
+
+    private static string FormatChinese(string input)
+    {
+        input = s_chineseTaxiwayBetween.Replace(input, m =>
+            $"{m.Groups["id1"].Value.ToChineseAlphaNumericWordGroup()}{m.Groups["sep"].Value}{m.Groups["id2"].Value.ToChineseAlphaNumericWordGroup()}");
+
+        input = s_chineseTaxiwayBeforeKeyword.Replace(input, m =>
+            $"{m.Groups["id"].Value.ToChineseAlphaNumericWordGroup()} 滑行道");
+
+        input = s_chineseTaxiwayAfterKeyword.Replace(input, m =>
+            $"滑行道{m.Groups["id"].Value.ToChineseAlphaNumericWordGroup()}");
+
+        input = s_chineseRunwayList.Replace(input, m =>
+        {
+            var result = StringExtensions.RwyNumbersToChineseWords(
+                int.Parse(m.Groups["num"].Value), m.Groups["ltr"].Value, prefix: true);
+
+            result += s_chineseRunwayItem.Replace(m.Groups["items"].Value, i =>
+            {
+                var sep = i.Groups[1].Value.Contains('/') ? "、" : i.Groups[1].Value.Trim();
+                return sep + StringExtensions.RwyNumbersToChineseWords(
+                    int.Parse(i.Groups[2].Value), i.Groups[3].Value, prefix: false);
+            });
+
+            return result;
+        });
+
+        input = s_chineseBareRunway.Replace(input, m =>
+            StringExtensions.RwyNumbersToChineseWords(int.Parse(m.Groups[1].Value), m.Groups[2].Value, prefix: false));
 
         return input;
     }

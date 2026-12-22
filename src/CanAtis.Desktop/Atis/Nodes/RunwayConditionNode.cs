@@ -30,17 +30,18 @@ public class RunwayConditionNode : BaseNode<RunwayCondition>
             return;
         }
 
+        var useChinese = Station?.UseChineseAtis == true;
         var text = new List<string>();
         var voice = new List<string>();
 
         foreach (var condition in metar.RunwayConditions)
         {
-            text.Add(Apply(format, condition, voiceVariable: false));
-            voice.Add(Apply(format, condition, voiceVariable: true));
+            text.Add(Apply(format, condition, voiceVariable: false, useChinese));
+            voice.Add(Apply(format, condition, voiceVariable: true, useChinese));
         }
 
-        TextAtis = string.Join(" ", text.Where(x => !string.IsNullOrWhiteSpace(x)));
-        VoiceAtis = string.Join(", ", voice.Where(x => !string.IsNullOrWhiteSpace(x)));
+        TextAtis = string.Join(useChinese ? "，" : " ", text.Where(x => !string.IsNullOrWhiteSpace(x)));
+        VoiceAtis = string.Join(useChinese ? "，" : ", ", voice.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
     /// <inheritdoc/>
@@ -51,7 +52,8 @@ public class RunwayConditionNode : BaseNode<RunwayCondition>
     public override string ParseTextVariables(RunwayCondition node, string? format) =>
         throw new NotImplementedException();
 
-    private static string Apply(RunwayConditionFormat format, RunwayCondition condition, bool voiceVariable)
+    private static string Apply(RunwayConditionFormat format, RunwayCondition condition, bool voiceVariable,
+        bool useChinese)
     {
         var template = voiceVariable ? format.VoiceTemplate : format.TextTemplate;
         var match = Regex.Match(condition.Runway, @"^(\d{2})([LCR]?)$");
@@ -59,20 +61,22 @@ public class RunwayConditionNode : BaseNode<RunwayCondition>
         var designator = match.Groups[2].Value;
 
         var runway = voiceVariable
-            ? $"{int.Parse(number, CultureInfo.InvariantCulture).ToSerialFormat(leadingZero: true)} {designator switch
-            {
-                "L" => "left",
-                "R" => "right",
-                "C" => "center",
-                _ => string.Empty,
-            }}".Trim()
+            ? (useChinese
+                ? StringExtensions.RwyNumbersToChineseWords(int.Parse(number, CultureInfo.InvariantCulture), designator)
+                : $"{int.Parse(number, CultureInfo.InvariantCulture).ToSerialFormat(leadingZero: true)} {designator switch
+                {
+                    "L" => "left",
+                    "R" => "right",
+                    "C" => "center",
+                    _ => string.Empty,
+                }}".Trim())
             : condition.Runway;
 
         var result = (template ?? string.Empty)
             .Replace("{raw}", voiceVariable ? string.Empty : condition.RawValue, StringComparison.OrdinalIgnoreCase)
             .Replace("{runway}", runway, StringComparison.OrdinalIgnoreCase)
             .Replace("{deposit}", Deposit(format, condition, voiceVariable), StringComparison.OrdinalIgnoreCase)
-            .Replace("{depth}", Depth(format, condition, voiceVariable), StringComparison.OrdinalIgnoreCase)
+            .Replace("{depth}", Depth(format, condition, voiceVariable, useChinese), StringComparison.OrdinalIgnoreCase)
             .Replace("{friction}", Friction(format, condition, voiceVariable), StringComparison.OrdinalIgnoreCase);
 
         return Regex.Replace(result, @"\s+", " ").Trim();
@@ -99,7 +103,7 @@ public class RunwayConditionNode : BaseNode<RunwayCondition>
         return condition.Deposit is { } deposit ? Term(format, deposit.ToString(), voice) : string.Empty;
     }
 
-    private static string Depth(RunwayConditionFormat format, RunwayCondition condition, bool voice)
+    private static string Depth(RunwayConditionFormat format, RunwayCondition condition, bool voice, bool useChinese)
     {
         if (condition.DepthMillimeters is not { } mm)
         {
@@ -110,9 +114,12 @@ public class RunwayConditionNode : BaseNode<RunwayCondition>
             ? ("DepthCentimeters", mm / 10)
             : (mm == 1 ? "DepthMillimeter" : "DepthMillimeters", mm);
 
+        var formattedValue = voice
+            ? (useChinese ? value.ToChineseGroupForm() : value.ToGroupForm())
+            : value.ToString(CultureInfo.InvariantCulture);
+
         return Term(format, key, voice)
-            .Replace("{value}", voice ? value.ToGroupForm() : value.ToString(CultureInfo.InvariantCulture),
-                StringComparison.OrdinalIgnoreCase);
+            .Replace("{value}", formattedValue, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Friction(RunwayConditionFormat format, RunwayCondition condition, bool voice)

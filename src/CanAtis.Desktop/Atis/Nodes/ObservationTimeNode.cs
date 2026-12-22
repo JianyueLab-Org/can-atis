@@ -59,7 +59,9 @@ public class ObservationTimeNode : BaseNode<string>
         format = Regex.Replace(format, "{time}", $"{metarHour:00}{metarMinute:00}", RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{hour}", $"{metarHour:00}", RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{minute}", $"{metarMinute:00}", RegexOptions.IgnoreCase);
-        format = Regex.Replace(format, "{special}", _isSpecialAtis ? SpecialText : "", RegexOptions.IgnoreCase);
+        format = Regex.Replace(format, "{special}",
+            _isSpecialAtis ? (Station?.UseChineseAtis == true ? "，特殊天气报告" : SpecialText) : "",
+            RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{type}", _isSpecialAtis ? SpeciText : MetarText, RegexOptions.IgnoreCase);
 
         return format;
@@ -69,6 +71,16 @@ public class ObservationTimeNode : BaseNode<string>
     {
         if (format == null)
             return "";
+
+        if (Station?.UseChineseAtis == true)
+        {
+            format = Regex.Replace(format, "{day}", metarDay.ToString("00").ToChineseSerialFormat() ?? "", RegexOptions.IgnoreCase);
+            format = Regex.Replace(format, "{time}", $"{metarHour:00}{metarMinute:00}".ToChineseSerialFormat() ?? "", RegexOptions.IgnoreCase);
+            format = Regex.Replace(format, "{hour}", metarHour.ToString("00").ToChineseSerialFormat() ?? string.Empty, RegexOptions.IgnoreCase);
+            format = Regex.Replace(format, "{minute}", metarMinute.ToString("00").ToChineseSerialFormat() ?? string.Empty, RegexOptions.IgnoreCase);
+            format = Regex.Replace(format, "{special}", _isSpecialAtis ? "，特殊天气报告" : "", RegexOptions.IgnoreCase);
+            return format;
+        }
 
         format = Regex.Replace(format, "{day}", metarDay.ToString("00").ToSerialFormat() ?? "", RegexOptions.IgnoreCase);
         format = Regex.Replace(format, "{time}", $"{metarHour.ToString("00").ToSerialFormat()} {metarMinute.ToString("00").ToSerialFormat()}", RegexOptions.IgnoreCase);

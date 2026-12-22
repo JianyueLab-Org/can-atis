@@ -173,22 +173,21 @@ public partial class SandboxView : ReactiveUserControl<SandboxViewModel>
             if (!AirportConditions.TextArea.IsFocused)
                 return;
 
-            var readonlySegment = vm.ReadOnlyAirportConditions.FirstSegment;
-            string userText;
+            vm.OnChineseAirportConditionsEdited();
+        }
+    }
 
-            if (readonlySegment != null)
-            {
-                userText = readonlySegment.StartOffset == 0
-                    ? AirportConditions.Text[readonlySegment.EndOffset..].TrimEnd()
-                    : AirportConditions.Text[..readonlySegment.StartOffset].TrimEnd();
-            }
-            else
-            {
-                userText = AirportConditions.Text.TrimEnd();
-            }
+    private void EnglishAirportConditions_OnTextChanged(object? sender, EventArgs e)
+    {
+        if (DataContext is SandboxViewModel vm)
+        {
+            if (vm.SelectedPreset == null)
+                return;
 
-            var presetText = vm.SelectedPreset.AirportConditions?.TrimEnd() ?? "";
-            vm.HasUnsavedAirportConditions = !string.Equals(presetText, userText, StringComparison.OrdinalIgnoreCase);
+            if (!EnglishAirportConditions.TextArea.IsFocused)
+                return;
+
+            vm.OnEnglishAirportConditionsEdited();
         }
     }
 
@@ -202,22 +201,21 @@ public partial class SandboxView : ReactiveUserControl<SandboxViewModel>
             if (!NotamFreeText.TextArea.IsFocused)
                 return;
 
-            var readonlySegment = vm.ReadOnlyNotams.FirstSegment;
-            string userText;
+            vm.OnChineseNotamsEdited();
+        }
+    }
 
-            if (readonlySegment != null)
-            {
-                userText = readonlySegment.StartOffset == 0
-                    ? NotamFreeText.Text[readonlySegment.EndOffset..].TrimEnd()
-                    : NotamFreeText.Text[..readonlySegment.StartOffset].TrimEnd();
-            }
-            else
-            {
-                userText = NotamFreeText.Text.TrimEnd();
-            }
+    private void EnglishNotamFreeText_OnTextChanged(object? sender, EventArgs e)
+    {
+        if (DataContext is SandboxViewModel vm)
+        {
+            if (vm.SelectedPreset == null)
+                return;
 
-            var presetText = vm.SelectedPreset.Notams?.TrimEnd() ?? "";
-            vm.HasUnsavedNotams = !string.Equals(presetText, userText, StringComparison.OrdinalIgnoreCase);
+            if (!EnglishNotamFreeText.TextArea.IsFocused)
+                return;
+
+            vm.OnEnglishNotamsEdited();
         }
     }
 }

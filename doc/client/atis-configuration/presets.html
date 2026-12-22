@@ -9,9 +9,10 @@
 <main><div class="eyebrow">CAN 用户指南 / 预设与模板</div><article>
 <details class="toc"><summary>本页目录</summary><div class="toc">
 <ul>
-<li><a href="#_2">模板变量</a></li>
+<li><a href="#_2">中英文双模板</a></li>
+<li><a href="#_3">模板变量</a></li>
 <li><a href="#atis">外部 ATIS 生成器</a><ul>
-<li><a href="#_3">返回格式</a></li>
+<li><a href="#_4">返回格式</a></li>
 </ul>
 </li>
 <li><a href="#d-atis">D-ATIS 预设</a></li>
@@ -20,7 +21,14 @@
 </details><h1 id="_1">预设与模板</h1>
 <p><strong>Presets</strong> 标签页用于新建、复制、重命名、删除预设。下拉框下面是模板编辑器；生成情报时将变量替换为实际数据，文字和语音可使用不同的展开结果。</p>
 <p>变量可写为 <code>[WX]</code> 或 <code>$WX</code>。在文字 ATIS 中使用 <code>[WX:VOX]</code> / <code>$WX:VOX</code> 可插入语音展开文本。</p>
-<h2 id="_2">模板变量</h2>
+<h2 id="_2">中英文双模板</h2>
+<p>模板区域左右并排显示 <strong>ATIS Template:</strong>（英文）与 <strong>中文 ATIS Template:</strong>（对应配置字段 <code>chineseTemplate</code>），共用下方的模板变量按钮（点击后插入当前聚焦的编辑器）；中文模板框不强制转大写。</p>
+<ul>
+<li>开启 <strong>中英双语 ATIS</strong> 且填写了 <strong>中文 ATIS Template:</strong> 时，中文半段使用中文模板，英文半段使用 <strong>ATIS Template:</strong>（英文模板留空时回退为内置伴随英文模板）。</li>
+<li><strong>中文 ATIS Template:</strong> 留空时沿用旧版单模板兼容逻辑。</li>
+<li>在双语席位新建预设时，英文默认按 MH/T 4034—2012 顺序预填 <code>[FACILITY] INFORMATION [ATIS_CODE], [TIME]. [ARPT_COND] [WX]. [TL] [NOTAMS]</code>，中文预填 <code>[FACILITY]情报通播[ATIS_CODE]，[TIME]。[ARPT_COND]。[WX]。[TL]。[NOTAMS]。</code>。</li>
+</ul>
+<h2 id="_3">模板变量</h2>
 <table>
 <thead>
 <tr>
@@ -171,7 +179,7 @@
 </tbody>
 </table>
 <p>参数自动 URL 编码。未指定协议时程序添加 <code>http://</code>，可直接填写完整 HTTPS 地址。</p>
-<h3 id="_3">返回格式</h3>
+<h3 id="_4">返回格式</h3>
 <p>生成器应返回纯文本。程序去掉方括号但保留内容，将 <code>&lt;br&gt;</code> 转为换行并合并重复空格；响应中的普通换行会被忽略。语音文本继续处理缩略语与 <code>+机场/导航台</code>。实际生成音频仍需要 TTS 或 WAV 包，不因有生成器就自动具备语音。</p>
 <p>点击 <strong>Test in Sandbox</strong> 应用修改后进入<a href="sandbox.html">沙盒</a>。</p>
 <h2 id="d-atis">D-ATIS 预设</h2>

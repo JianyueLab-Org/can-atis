@@ -236,6 +236,141 @@ public static class NumberFormatExtensions
     }
 
     /// <summary>
+    /// Converts a number into Chinese aviation serial format (MH/T 4014: 洞幺两三四五六拐八九).
+    /// </summary>
+    /// <param name="number">The numeric string to format.</param>
+    /// <returns>The Chinese aviation serial representation, or the original string if not numeric.</returns>
+    public static string? ToChineseSerialFormat(this string? number)
+    {
+        if (string.IsNullOrEmpty(number) || !Regex.IsMatch(number, @"^[+-]?[0-9]+(\.[0-9]+)?$"))
+        {
+            return number;
+        }
+
+        var isNegative = number.StartsWith('-');
+        var isPositive = number.StartsWith('+');
+        var normalized = isNegative || isPositive ? number[1..] : number;
+
+        var parts = normalized.Split('.');
+        var formattedParts = parts.Select(part => string.Concat(part.Select(ChineseDigit)));
+        var result = string.Join("点", formattedParts);
+        return isNegative ? "负" + result : isPositive ? "正" + result : result;
+    }
+
+    /// <summary>
+    /// Converts an integer into Chinese aviation serial format (MH/T 4014).
+    /// </summary>
+    /// <param name="value">The number to convert.</param>
+    /// <param name="leadingZero">Whether to prefix single-digit numbers with "洞".</param>
+    /// <returns>The Chinese aviation serial representation.</returns>
+    public static string ToChineseSerialFormat(this IConvertible value, bool leadingZero = false)
+    {
+        var number = Convert.ToInt32(value);
+        var abs = Math.Abs(number);
+        var digits = leadingZero && abs < 10 ? $"0{abs}" : abs.ToString();
+        var spoken = string.Concat(digits.Select(ChineseDigit));
+        return number < 0 ? "负" + spoken : spoken;
+    }
+
+    /// <summary>
+    /// Converts an integer into Chinese group/cardinal form (e.g. 900 -> 九百, 1200 -> 一千二百).
+    /// </summary>
+    /// <param name="value">The number to convert.</param>
+    /// <returns>The Chinese group form.</returns>
+    public static string ToChineseGroupForm(this IConvertible value)
+    {
+        var number = Convert.ToInt32(value);
+        if (number == 0)
+            return "零";
+
+        if (number < 0)
+            return "负" + Math.Abs(number).ToChineseGroupForm();
+
+        return FormatChineseGroup(number, isLeading: true);
+    }
+
+    private static string ChineseDigit(char ch) => ch switch
+    {
+        '0' => "洞",
+        '1' => "幺",
+        '2' => "两",
+        '3' => "三",
+        '4' => "四",
+        '5' => "五",
+        '6' => "六",
+        '7' => "拐",
+        '8' => "八",
+        '9' => "九",
+        _ => ch.ToString(),
+    };
+
+    private static string FormatChineseGroup(int number, bool isLeading)
+    {
+        ReadOnlySpan<char> digits = "零一二三四五六七八九";
+
+        if (number >= 10000)
+        {
+            var wan = number / 10000;
+            var rem = number % 10000;
+            var prefix = FormatChineseGroup(wan, isLeading: true) + "万";
+            if (rem == 0)
+                return prefix;
+
+            var zero = rem < 1000 ? "零" : string.Empty;
+            return prefix + zero + FormatChineseGroup(rem, isLeading: false);
+        }
+
+        var result = string.Empty;
+        var needZero = false;
+
+        if (number >= 1000)
+        {
+            var qian = number / 1000;
+            result += (qian == 2 && isLeading ? "两" : digits[qian].ToString()) + "千";
+            number %= 1000;
+            if (number > 0 && number < 100)
+                needZero = true;
+        }
+
+        if (number >= 100)
+        {
+            var bai = number / 100;
+            var baiDigit = bai == 2 && result.Length == 0 && isLeading ? "两" : digits[bai].ToString();
+            result += baiDigit + "百";
+            number %= 100;
+            if (number > 0 && number < 10)
+                needZero = true;
+        }
+
+        if (number >= 10)
+        {
+            if (needZero)
+            {
+                result += "零";
+                needZero = false;
+            }
+
+            var shi = number / 10;
+            if (shi == 1 && result.Length == 0 && isLeading)
+                result += "十";
+            else
+                result += digits[shi] + "十";
+
+            number %= 10;
+        }
+
+        if (number > 0)
+        {
+            if (needZero)
+                result += "零";
+
+            result += digits[number];
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Applies magnetic variation to a heading.
     /// </summary>
     /// <param name="value">The heading to apply magnetic variation to.</param>

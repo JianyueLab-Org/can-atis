@@ -325,7 +325,18 @@ public partial class AtisStationView : ReactiveUserControl<AtisStationViewModel>
         if (!AirportConditions.TextArea.IsFocused)
             return;
 
-        ViewModel.HasUnsavedAirportConditions = true;
+        ViewModel.OnChineseAirportConditionsEdited();
+    }
+
+    private void EnglishAirportConditions_OnTextChanged(object? sender, EventArgs e)
+    {
+        if (ViewModel?.SelectedAtisPreset == null)
+            return;
+
+        if (!EnglishAirportConditions.TextArea.IsFocused)
+            return;
+
+        ViewModel.OnEnglishAirportConditionsEdited();
     }
 
     private void NotamText_OnTextChanged(object? sender, EventArgs e)
@@ -336,6 +347,17 @@ public partial class AtisStationView : ReactiveUserControl<AtisStationViewModel>
         if (!NotamText.TextArea.IsFocused)
             return;
 
-        ViewModel.HasUnsavedNotams = true;
+        ViewModel.OnChineseNotamsEdited();
+    }
+
+    private void EnglishNotamText_OnTextChanged(object? sender, EventArgs e)
+    {
+        if (ViewModel?.SelectedAtisPreset == null)
+            return;
+
+        if (!EnglishNotamText.TextArea.IsFocused)
+            return;
+
+        ViewModel.OnEnglishNotamsEdited();
     }
 }

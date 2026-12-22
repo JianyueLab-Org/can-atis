@@ -36,7 +36,9 @@ public static class NodeParser
         return new ParsedResult
         {
             TextAtis = obj.TextAtis ?? "",
-            VoiceAtis = $"{obj.VoiceAtis}."
+            VoiceAtis = station.UseChineseAtis
+                ? (obj.VoiceAtis ?? "").TrimEnd('.', '。')
+                : $"{obj.VoiceAtis}."
         };
     }
 
@@ -61,7 +63,9 @@ public static class NodeParser
         return new ParsedResult
         {
             TextAtis = obj.TextAtis ?? "",
-            VoiceAtis = $"{obj.VoiceAtis}."
+            VoiceAtis = station.UseChineseAtis
+                ? (obj.VoiceAtis ?? "").TrimEnd('.', '。')
+                : $"{obj.VoiceAtis}."
         };
     }
 }

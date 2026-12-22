@@ -40,17 +40,22 @@ public class TemperatureNode : BaseNode<Value>
         if (format == null)
             return "";
 
+        var useChinese = Station.UseChineseAtis;
         var settings = Station.AtisFormat.Temperature;
         var digits = Math.Abs(node.ActualValue).ToString(settings.SpeakLeadingZero ? "00" : "");
         var spokenNumber = settings.Format.Voice.Style switch
         {
             NumberStyle.Digits => digits,
-            NumberStyle.Group => ((int)Math.Abs(node.ActualValue)).ToGroupForm(),
-            _ => digits.ToSerialFormat(),
+            NumberStyle.Group => useChinese
+                ? ((int)Math.Abs(node.ActualValue)).ToChineseGroupForm()
+                : ((int)Math.Abs(node.ActualValue)).ToGroupForm(),
+            _ => useChinese ? digits.ToChineseSerialFormat() : digits.ToSerialFormat(),
         };
         var spoken = spokenNumber + settings.Format.Voice.Suffix;
 
-        var prefix = node.ActualValue < 0 ? "minus " : settings.UsePlusPrefix ? "plus " : string.Empty;
+        var prefix = useChinese
+            ? (node.ActualValue < 0 ? "负" : settings.UsePlusPrefix ? "正" : string.Empty)
+            : (node.ActualValue < 0 ? "minus " : settings.UsePlusPrefix ? "plus " : string.Empty);
         return Regex.Replace(format, "{temp}", _ => prefix + spoken, RegexOptions.IgnoreCase);
     }
 
@@ -60,7 +65,7 @@ public class TemperatureNode : BaseNode<Value>
 
         if (temperature == null)
         {
-            VoiceAtis = "Temperature missing";
+            VoiceAtis = Station.UseChineseAtis ? "气温缺报" : "Temperature missing";
             return;
         }
 

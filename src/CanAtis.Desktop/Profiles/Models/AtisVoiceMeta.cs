@@ -48,6 +48,12 @@ public class AtisVoiceMeta
     public string? Voice { get; set; } = "Default";
 
     /// <summary>
+    /// Gets or sets the voice name used for the English half when bilingual Chinese/English ATIS is enabled.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EnglishVoice { get; set; }
+
+    /// <summary>
     /// Gets or sets voice names to cycle through, one per ATIS letter. When it has two or more entries it
     /// overrides <see cref="Voice"/>. This is a JSON-only option.
     /// </summary>
@@ -79,6 +85,7 @@ public class AtisVoiceMeta
             WavPackId = WavPackId,
             WavPackPath = WavPackPath,
             Voice = Voice,
+            EnglishVoice = EnglishVoice,
             AlternatingVoices = AlternatingVoices?.ToArray(),
             DisconnectIfUnrecorded = DisconnectIfUnrecorded,
             SpeechRate = SpeechRate

@@ -99,33 +99,81 @@
 			<!--Airport Conditions/Notams-->
 			<Grid Grid.ColumnSpan="3" Grid.Column="0" Grid.Row="1" Margin="0,5,0,0" ColumnDefinitions="2*,10,2*" RowDefinitions="Auto,*">
 				<!--Airport Conditions-->
-                <Button Grid.Column="0" Grid.Row="0" Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,0,5" Command="{Binding OpenStaticAirportConditionsDialogCommand, DataType=vm:AtisStationViewModel}">机场情况</Button>
-				<editor:TextEditor Name="AirportConditions" Grid.Row="1" Grid.Column="0" Document="{Binding AirportConditionsTextDocument, DataType=vm:AtisStationViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" Padding="4" TextChanged="AirportConditions_OnTextChanged" IsReadOnly="{Binding NetworkConnectionStatus, DataType=vm:AtisStationViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static networking:NetworkConnectionStatus.Observer}}">
-					<Interaction.Behaviors>
-						<behaviors:TextEditorUpperCaseBehavior/>
-						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:AtisStationViewModel}"/>
-						<behaviors:TextEditorSpokenTextBehavior/>
-					</Interaction.Behaviors>
-                    <editor:TextEditor.ContextMenu>
-                        <ContextMenu IsEnabled="{Binding HasUnsavedAirportConditions, DataType=vm:AtisStationViewModel}">
-                            <MenuItem Header="Save Airport Conditions" ToolTip.Tip="Save the airport conditions to the ATIS profile." Command="{Binding ApplyAirportConditionsCommand, DataType=vm:AtisStationViewModel}" CommandParameter="{x:True}"/>
-                        </ContextMenu>
-                    </editor:TextEditor.ContextMenu>
-				</editor:TextEditor>
+				<Grid Grid.Column="0" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,5" VerticalAlignment="Center">
+					<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+						<Button Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Command="{Binding OpenStaticAirportConditionsDialogCommand, DataType=vm:AtisStationViewModel}">机场情况</Button>
+						<Button IsVisible="{Binding UseChineseAtis, DataType=vm:AtisStationViewModel}" Theme="{StaticResource Dark}" Height="24" MinHeight="24" Padding="8,0" FontSize="12" VerticalAlignment="Center" Content="{Binding AirportConditionsLanguageToggleText, DataType=vm:AtisStationViewModel}" ToolTip.Tip="在中文机场情况与英文机场情况之间切换" Command="{Binding ToggleAirportConditionsLanguageCommand, DataType=vm:AtisStationViewModel}"/>
+					</StackPanel>
+					<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding UseChineseAtis, DataType=vm:AtisStationViewModel}">
+						<Button IsVisible="{Binding ShowChineseAirportConditions, DataType=vm:AtisStationViewModel}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→英" ToolTip.Tip="将中文机场情况翻译到英文框" Command="{Binding TranslateAirportConditionsToEnglishCommand, DataType=vm:AtisStationViewModel}"/>
+						<Button IsVisible="{Binding ShowEnglishAirportConditions, DataType=vm:AtisStationViewModel}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→中" ToolTip.Tip="将英文机场情况翻译到中文框" Command="{Binding TranslateAirportConditionsToChineseCommand, DataType=vm:AtisStationViewModel}"/>
+						<CheckBox IsChecked="{Binding AutoTranslateAirportConditions, DataType=vm:AtisStationViewModel}" Theme="{StaticResource CheckBox}" FontSize="12" Content="自动翻译" VerticalAlignment="Center" ToolTip.Tip="勾选后修改中文机场情况将按 MH/T 4014 用语自动同步翻译到英文框（编辑英文框不会自动覆盖中文，如需反向翻译请点击「译→中」）。"/>
+					</StackPanel>
+				</Grid>
+				<Panel Grid.Row="1" Grid.Column="0">
+					<editor:TextEditor Name="AirportConditions" IsVisible="{Binding ShowChineseAirportConditions, DataType=vm:AtisStationViewModel}" Document="{Binding AirportConditionsTextDocument, DataType=vm:AtisStationViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" Padding="4" TextChanged="AirportConditions_OnTextChanged" IsReadOnly="{Binding NetworkConnectionStatus, DataType=vm:AtisStationViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static networking:NetworkConnectionStatus.Observer}}">
+						<Interaction.Behaviors>
+							<behaviors:TextEditorUpperCaseBehavior/>
+							<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:AtisStationViewModel}"/>
+							<behaviors:TextEditorSpokenTextBehavior/>
+						</Interaction.Behaviors>
+						<editor:TextEditor.ContextMenu>
+							<ContextMenu IsEnabled="{Binding HasUnsavedAirportConditions, DataType=vm:AtisStationViewModel}">
+								<MenuItem Header="Save Airport Conditions" ToolTip.Tip="Save the airport conditions to the ATIS profile." Command="{Binding ApplyAirportConditionsCommand, DataType=vm:AtisStationViewModel}" CommandParameter="{x:True}"/>
+							</ContextMenu>
+						</editor:TextEditor.ContextMenu>
+					</editor:TextEditor>
+					<editor:TextEditor Name="EnglishAirportConditions" IsVisible="{Binding ShowEnglishAirportConditions, DataType=vm:AtisStationViewModel}" Document="{Binding EnglishAirportConditionsTextDocument, DataType=vm:AtisStationViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" Padding="4" TextChanged="EnglishAirportConditions_OnTextChanged" IsReadOnly="{Binding NetworkConnectionStatus, DataType=vm:AtisStationViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static networking:NetworkConnectionStatus.Observer}}">
+						<Interaction.Behaviors>
+							<behaviors:TextEditorUpperCaseBehavior/>
+							<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:AtisStationViewModel}"/>
+							<behaviors:TextEditorSpokenTextBehavior/>
+						</Interaction.Behaviors>
+						<editor:TextEditor.ContextMenu>
+							<ContextMenu IsEnabled="{Binding HasUnsavedAirportConditions, DataType=vm:AtisStationViewModel}">
+								<MenuItem Header="Save Airport Conditions" ToolTip.Tip="Save the airport conditions to the ATIS profile." Command="{Binding ApplyAirportConditionsCommand, DataType=vm:AtisStationViewModel}" CommandParameter="{x:True}"/>
+							</ContextMenu>
+						</editor:TextEditor.ContextMenu>
+					</editor:TextEditor>
+				</Panel>
 				<!--Notams-->
-                <Button Grid.Column="2" Grid.Row="0" Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,0,5" Command="{Binding OpenStaticNotamsDialogCommand, DataType=vm:AtisStationViewModel}">航行通告</Button>
-				<editor:TextEditor Name="NotamText" Grid.Row="1" Grid.Column="2" Document="{Binding NotamsTextDocument, DataType=vm:AtisStationViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" Padding="4" TextChanged="NotamText_OnTextChanged" IsReadOnly="{Binding NetworkConnectionStatus, DataType=vm:AtisStationViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static networking:NetworkConnectionStatus.Observer}}">
-					<Interaction.Behaviors>
-						<behaviors:TextEditorUpperCaseBehavior/>
-						<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:AtisStationViewModel}"/>
-						<behaviors:TextEditorSpokenTextBehavior/>
-					</Interaction.Behaviors>
-                    <editor:TextEditor.ContextMenu>
-                        <ContextMenu IsEnabled="{Binding HasUnsavedNotams, DataType=vm:AtisStationViewModel}">
-                            <MenuItem Header="Save NOTAMs" ToolTip.Tip="Save the NOTAMs to the ATIS profile." Command="{Binding ApplyNotamsCommand, DataType=vm:AtisStationViewModel}" CommandParameter="{x:True}"/>
-                        </ContextMenu>
-                    </editor:TextEditor.ContextMenu>
-				</editor:TextEditor>
+				<Grid Grid.Column="2" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,5" VerticalAlignment="Center">
+					<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+						<Button Theme="{StaticResource HyperlinkButton}" FontWeight="Medium" VerticalAlignment="Center" Command="{Binding OpenStaticNotamsDialogCommand, DataType=vm:AtisStationViewModel}">航行通告</Button>
+						<Button IsVisible="{Binding UseChineseAtis, DataType=vm:AtisStationViewModel}" Theme="{StaticResource Dark}" Height="24" MinHeight="24" Padding="8,0" FontSize="12" VerticalAlignment="Center" Content="{Binding NotamsLanguageToggleText, DataType=vm:AtisStationViewModel}" ToolTip.Tip="在中文航行通告与英文航行通告之间切换" Command="{Binding ToggleNotamsLanguageCommand, DataType=vm:AtisStationViewModel}"/>
+					</StackPanel>
+					<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding UseChineseAtis, DataType=vm:AtisStationViewModel}">
+						<Button IsVisible="{Binding ShowChineseNotams, DataType=vm:AtisStationViewModel}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→英" ToolTip.Tip="将中文航行通告翻译到英文框" Command="{Binding TranslateNotamsToEnglishCommand, DataType=vm:AtisStationViewModel}"/>
+						<Button IsVisible="{Binding ShowEnglishNotams, DataType=vm:AtisStationViewModel}" Theme="{StaticResource HyperlinkButton}" FontSize="12" VerticalAlignment="Center" Content="译→中" ToolTip.Tip="将英文航行通告翻译到中文框" Command="{Binding TranslateNotamsToChineseCommand, DataType=vm:AtisStationViewModel}"/>
+						<CheckBox IsChecked="{Binding AutoTranslateNotams, DataType=vm:AtisStationViewModel}" Theme="{StaticResource CheckBox}" FontSize="12" Content="自动翻译" VerticalAlignment="Center" ToolTip.Tip="勾选后修改中文航行通告将按 MH/T 4014 用语自动同步翻译到英文框（编辑英文框不会自动覆盖中文，如需反向翻译请点击「译→中」）。"/>
+					</StackPanel>
+				</Grid>
+				<Panel Grid.Row="1" Grid.Column="2">
+					<editor:TextEditor Name="NotamText" IsVisible="{Binding ShowChineseNotams, DataType=vm:AtisStationViewModel}" Document="{Binding NotamsTextDocument, DataType=vm:AtisStationViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" Padding="4" TextChanged="NotamText_OnTextChanged" IsReadOnly="{Binding NetworkConnectionStatus, DataType=vm:AtisStationViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static networking:NetworkConnectionStatus.Observer}}">
+						<Interaction.Behaviors>
+							<behaviors:TextEditorUpperCaseBehavior/>
+							<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:AtisStationViewModel}"/>
+							<behaviors:TextEditorSpokenTextBehavior/>
+						</Interaction.Behaviors>
+						<editor:TextEditor.ContextMenu>
+							<ContextMenu IsEnabled="{Binding HasUnsavedNotams, DataType=vm:AtisStationViewModel}">
+								<MenuItem Header="Save NOTAMs" ToolTip.Tip="Save the NOTAMs to the ATIS profile." Command="{Binding ApplyNotamsCommand, DataType=vm:AtisStationViewModel}" CommandParameter="{x:True}"/>
+							</ContextMenu>
+						</editor:TextEditor.ContextMenu>
+					</editor:TextEditor>
+					<editor:TextEditor Name="EnglishNotamText" IsVisible="{Binding ShowEnglishNotams, DataType=vm:AtisStationViewModel}" Document="{Binding EnglishNotamsTextDocument, DataType=vm:AtisStationViewModel}" WordWrap="True" ShowLineNumbers="False" HorizontalAlignment="Stretch" FontFamily="{StaticResource Monospace}" Padding="4" TextChanged="EnglishNotamText_OnTextChanged" IsReadOnly="{Binding NetworkConnectionStatus, DataType=vm:AtisStationViewModel, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static networking:NetworkConnectionStatus.Observer}}">
+						<Interaction.Behaviors>
+							<behaviors:TextEditorUpperCaseBehavior/>
+							<behaviors:TextEditorCompletionBehavior CompletionData="{Binding ContractionCompletionData, DataType=vm:AtisStationViewModel}"/>
+							<behaviors:TextEditorSpokenTextBehavior/>
+						</Interaction.Behaviors>
+						<editor:TextEditor.ContextMenu>
+							<ContextMenu IsEnabled="{Binding HasUnsavedNotams, DataType=vm:AtisStationViewModel}">
+								<MenuItem Header="Save NOTAMs" ToolTip.Tip="Save the NOTAMs to the ATIS profile." Command="{Binding ApplyNotamsCommand, DataType=vm:AtisStationViewModel}" CommandParameter="{x:True}"/>
+							</ContextMenu>
+						</editor:TextEditor.ContextMenu>
+					</editor:TextEditor>
+				</Panel>
 			</Grid>
 			<!--Bottom Toolbar-->
 			<Grid Grid.ColumnSpan="3" Grid.Column="0" Grid.Row="2" Margin="0,10,0,0" ColumnDefinitions="120,*,90,120"
