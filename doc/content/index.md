@@ -19,7 +19,7 @@
 | FSD | `fsd.ceruleanavi.net:6809` | ATIS 席位上线、文字情报回复 |
 | Mumble | `audio.ceruleanavi.net:64738` | 语音连接与频率频道 |
 | 数据源 | `https://data.ceruleanavi.net/v1/data.json` | CAN 网络与气象数据 |
-| D-ATIS | `https://ceruleanavi.net/api/v1/atis` | 获取服务覆盖机场的数字情报 |
+| D-ATIS | `https://api.ceruleanavi.net/api/v1/atis` | 获取服务覆盖机场的数字情报 |
 
 > 当前源码已包含录音、WAV 拼接和 Mumble 发送逻辑。Mumble worker 的依赖仍是旧版 pymumble，尚不能把 UDP 音频和持续循环播报视为已完成的发布功能。TTS 列表虽可显示原版音色，面向全体 CAN 用户的合成后端尚未接通。详见[常见问题](faq.md)。
 
